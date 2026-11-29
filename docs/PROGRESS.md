@@ -43,8 +43,8 @@
 | Pending Production Module | Assigned Owner | Status |
 | --- | --- | --- |
 | Parser and AST implementation | Jatin (`rkcc.compiler.parser`, `rkcc.compiler.ast`) | Pending |
-| Semantic analyzer | Janesh (`rkcc.compiler.semantic`) | Pending |
-| Integer type system (`byte`, `short`, `int`, `long`, `char`) | Janesh (`rkcc.compiler.types`) | Pending |
+| Semantic analyzer | Janesh (`rkcc.compiler.semantic`) | Implemented parser-neutral semantic engine; concrete parser adapter pending |
+| Integer type system (`byte`, `short`, `int`, `long`, `char`) | Janesh (`rkcc.compiler.types`) | Implemented; requires integration tests with Jatin's AST |
 | String type module | Ayush | Pending |
 | Boolean type module | Ankit | Pending |
 | x86 assembly backend | Riya (`rkcc.compiler.codegen`) | Pending |
@@ -86,3 +86,18 @@
 3. **Program Entry & Output Convention:** Decide syscall exit code vs. `printf`/libc linking vs. runtime helper.
 4. **Integer Bit-Width & Overflow Semantics:** Confirm 32-bit vs. 64-bit lowering for `int` and overflow/division-by-zero handling.
 5. **Typed AST Representation:** Confirm whether `TypedAstNode` wraps `AstNode` or constructs a separate typed tree.
+
+
+## 6. Janesh — Initial Integer Type System & Semantic Engine
+
+Implemented on `janesh/type-system`:
+- `IntegerType` descriptors for `byte`, `short`, `char`, `int`, and `long`, including Java ranges, widths, signedness, and widening assignment rules.
+- `TypeSystem`, `IntegerPromotion`, `TypeConverter`, and `RangeValidator` for widening, constant narrowing, explicit narrowing casts, numeric promotion, literal parsing, and range validation.
+- `Symbol` and nested-scope `SymbolTable` for duplicate declarations, Java's no-local-shadowing rule, and outward name resolution.
+- Parser-neutral `SemanticNode` and `SemanticAstAdapter` integration boundary; `SemanticAnalyzer` checks declarations, assignments, identifiers, arithmetic/bitwise/shift expressions, casts, final and blank-final variables, definite assignment, constant division-by-zero warnings, and expression overflow. `TypeChecker` holds the assignment and operator typing rules.
+- `TypedAst` maps original AST-node identities to resolved `TypeDescriptor` values and compile-time constant values; `SemanticAnalysisResult` returns type annotations, visible symbols, and diagnostics.
+- JUnit 5 tests added under `src/test/java/rkcc/compiler/types/` and `src/test/java/rkcc/compiler/semantic/`.
+
+**Integration dependency:** This repository snapshot contains only the shared `AstNode` interface, not Jatin's concrete AST classes. A small `SemanticAstAdapter` implementation must be supplied once those classes are available. The analyzer does not claim direct parser integration until that adapter exists.
+
+**Verification note:** 99 JUnit 5 tests pass (compiled with `javac` on Java 21 and run with the JUnit Platform console launcher; Maven itself was not available, so please also run `mvn test` once). Analyzer behavior was additionally cross-checked against real `javac` on 65 declaration/assignment/literal/cast cases. Three diagnostic codes (`SEM007`-`SEM009`) were added to the shared `DiagnosticCode` enum.

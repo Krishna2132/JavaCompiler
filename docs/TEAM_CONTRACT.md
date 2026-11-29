@@ -68,6 +68,10 @@ The following stage driver contracts remain architectural proposals in [ARCHITEC
 - **Error-Handling Requirements:** Report `SEM_UNDEFINED_VARIABLE`, `SEM_DUPLICATE_DECLARATION`, `TYP_TYPE_MISMATCH`, `TYP_INVALID_CONVERSION`, `TYP_UNSUPPORTED_TYPE`, `TYP_INTEGER_OUT_OF_RANGE` with `AstNode.location().orElse(null)`.
 - **Dependencies:** `diagnostics`, `types`, `ast`, `core`.
 - **Testing Requirements:** JUnit 5 tests under `src/test/java/rkcc/compiler/types/` and `semantic/` verifying integral range bounds, promotions, scope rules, and semantic error diagnostics.
+- **Implemented Janesh module (feature branch `janesh/type-system`):** `IntegerType`, `TypeSystem`, `IntegerPromotion`, `TypeConverter`, `RangeValidator`, `Symbol`, `SymbolTable`, `TypeChecker`, `SemanticNode`, `SemanticAstAdapter`, `TypedAst`, `SemanticAnalysisResult`, and `SemanticAnalyzer` now provide the initial integral semantic engine. `SemanticAnalyzer` accepts a parser-neutral `SemanticNode` tree directly, or a concrete `AstNode` plus a `SemanticAstAdapter`.
+- **AST integration boundary:** The current shared `AstNode` contract deliberately has no child accessor and Jatin's concrete node hierarchy is not present in this repository snapshot. Janesh's analyzer therefore does not guess node class names or use reflection. Jatin must implement `SemanticAstAdapter` to map his AST to `SemanticNode` kinds and the child conventions documented in `SemanticNode`.
+- **Typed output:** `SemanticAnalysisResult.typedAst().typeOf(astNode)` returns the resolved `TypeDescriptor` keyed by original AST-node identity, and `typedAst().constantOf(astNode)` returns the folded compile-time constant (already wrapped to Java width) when there is one. `visibleSymbols()` exposes the root-scope bindings after analysis.
+- **Implementation guide:** See [JANESH_SEMANTIC_MODULE.md](JANESH_SEMANTIC_MODULE.md) for the normalized node shape, adapter contract, supported Java rules, and analyzer usage.
 - **Integration Example:**
   ```java
   if (!lhsType.isAssignableTo(rhsType)) {
