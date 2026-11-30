@@ -4,11 +4,10 @@
  * <p><strong>Owner:</strong> Jatin</p>
  *
  * <p><strong>Responsibilities:</strong> Consumes token streams produced by
- * {@code rkcc.compiler.lexer}, coordinates grammar parsing and extensible
- * type-specific parsing delegates from {@code rkcc.compiler.core}, and builds
- * structured AST nodes in {@code rkcc.compiler.ast}.</p>
+ * {@code rkcc.compiler.lexer} and builds structured AST nodes in
+ * {@code rkcc.compiler.ast}. Type-specific parser delegation is future work.</p>
  *
- * <p><strong>Status:</strong> Package boundary established in Milestone 02.
- * Parser implementation is planned for a future milestone.</p>
+ * <p><strong>Status:</strong> The initial integer-subset parser is implemented.
+ * It reports fail-fast syntax diagnostics through the shared diagnostics API.</p>
  */
 package rkcc.compiler.parser;
