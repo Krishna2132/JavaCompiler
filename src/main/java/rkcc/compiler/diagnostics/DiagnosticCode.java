@@ -28,13 +28,16 @@ public enum DiagnosticCode {
     SYN_UNEXPECTED_END_OF_INPUT("SYN003", CompilerPhase.SYNTAX_ANALYSIS, "Unexpected end of input"),
     SYN_INVALID_EXPRESSION("SYN004", CompilerPhase.SYNTAX_ANALYSIS, "Invalid expression"),
 
-    // Semantic and type errors (SEM001 - SEM006)
+    // Semantic and type errors (SEM001 - SEM009)
     SEM_UNDEFINED_VARIABLE("SEM001", CompilerPhase.SEMANTIC_ANALYSIS, "Undefined variable"),
     SEM_DUPLICATE_DECLARATION("SEM002", CompilerPhase.SEMANTIC_ANALYSIS, "Duplicate declaration"),
     TYP_TYPE_MISMATCH("SEM003", CompilerPhase.TYPE_CHECKING, "Type mismatch"),
     TYP_INVALID_CONVERSION("SEM004", CompilerPhase.TYPE_CHECKING, "Invalid type conversion"),
     TYP_UNSUPPORTED_TYPE("SEM005", CompilerPhase.TYPE_CHECKING, "Unsupported type"),
     TYP_INTEGER_OUT_OF_RANGE("SEM006", CompilerPhase.TYPE_CHECKING, "Integer literal out of range"),
+    SEM_UNINITIALIZED_VARIABLE("SEM007", CompilerPhase.SEMANTIC_ANALYSIS, "Variable might not have been initialized"),
+    SEM_FINAL_REASSIGNMENT("SEM008", CompilerPhase.SEMANTIC_ANALYSIS, "Cannot assign a value to final variable"),
+    SEM_CONSTANT_DIVISION_BY_ZERO("SEM009", CompilerPhase.TYPE_CHECKING, "Division by zero in constant expression"),
 
     // Code generation and internal errors (GEN001 - GEN003, INT001)
     GEN_UNSUPPORTED_OPERATION("GEN001", CompilerPhase.CODE_GENERATION, "Unsupported operation"),
