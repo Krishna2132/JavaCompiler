@@ -1,0 +1,66 @@
+package rkcc.compiler.ast;
+
+/**
+ * Formats a compilation unit as an indented, human-readable AST.
+ */
+public final class AstFormatter {
+
+    /**
+     * Formats a compilation unit and its child nodes.
+     *
+     * @param compilationUnit parsed source unit to format
+     * @return the formatted AST
+     * @throws IllegalArgumentException if the compilation unit is null
+     */
+    public String format(CompilationUnit compilationUnit) {
+        if (compilationUnit == null) {
+            throw new IllegalArgumentException("compilationUnit must not be null");
+        }
+
+        StringBuilder output = new StringBuilder();
+        appendNode(compilationUnit, 0, output);
+        return output.toString();
+    }
+
+    private void appendNode(AstNode node, int depth, StringBuilder output) {
+        if (node instanceof CompilationUnit unit) {
+            appendLine(output, depth, "CompilationUnit");
+            for (Statement statement : unit.statements()) {
+                appendNode(statement, depth + 1, output);
+            }
+        } else if (node instanceof VariableDeclarationNode declaration) {
+            appendLine(output, depth, "VariableDeclaration");
+            appendLine(output, depth + 1, "Type: " + declaration.typeName());
+            appendLine(output, depth + 1, "Name: " + declaration.name());
+            declaration.initializer().ifPresent(initializer -> {
+                appendLine(output, depth + 1, "Initializer:");
+                appendNode(initializer, depth + 2, output);
+            });
+        } else if (node instanceof AssignmentNode assignment) {
+            appendLine(output, depth, "Assignment");
+            appendLine(output, depth + 1, "Target: " + assignment.variableName());
+            appendLine(output, depth + 1, "Value:");
+            appendNode(assignment.value(), depth + 2, output);
+        } else if (node instanceof BinaryExpressionNode binary) {
+            appendLine(output, depth, "BinaryExpression: " + binary.operator().lexeme());
+            appendNode(binary.left(), depth + 1, output);
+            appendNode(binary.right(), depth + 1, output);
+        } else if (node instanceof UnaryExpressionNode unary) {
+            appendLine(output, depth, "UnaryExpression: " + unary.operator().lexeme());
+            appendNode(unary.operand(), depth + 1, output);
+        } else if (node instanceof IntegerLiteralNode literal) {
+            appendLine(output, depth, "IntegerLiteral: " + literal.lexeme());
+        } else if (node instanceof VariableReferenceNode reference) {
+            appendLine(output, depth, "VariableReference: " + reference.name());
+        } else {
+            throw new IllegalArgumentException("Unsupported AST node: " + node.getClass().getName());
+        }
+    }
+
+    private static void appendLine(StringBuilder output, int depth, String line) {
+        if (output.length() > 0) {
+            output.append('\n');
+        }
+        output.append("  ".repeat(depth)).append(line);
+    }
+}
