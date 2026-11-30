@@ -3,8 +3,10 @@
  *
  * <p><strong>Owner:</strong> Jatin</p>
  *
- * <p><strong>Status (Milestone 09A):</strong> Shared {@link rkcc.compiler.ast.AstNode}
- * contract finalized. Concrete AST node implementations and visitors remain pending
- * for Jatin's parser/AST milestone.</p>
+ * <p><strong>Status:</strong> The shared {@link rkcc.compiler.ast.AstNode}
+ * contract and initial integer-subset compilation-unit, statement, and expression
+ * nodes are implemented. {@link rkcc.compiler.ast.AstFormatter} renders parsed
+ * compilation units as readable text. Visitors and typed AST representations
+ * remain future work.</p>
  */
 package rkcc.compiler.ast;

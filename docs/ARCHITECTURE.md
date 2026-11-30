@@ -1,12 +1,12 @@
 # Compiler Architecture — RKCC JavaCompiler
 
-> **Status Notice (Milestone 09A):** Shared compiler foundation contracts (`SourceLocation`, `Diagnostic*`, `TokenType`, `Token`, `TokenStream`, `ListTokenStream`, `Lexer`, `TypeCategory`, `TypeDescriptor`, `AstNode`, `AssemblyGenerationContext`, `AssemblyBackend`, `AbstractTypeParser`, `TypeRegistry`) are finalized and verified across 62 unit and foundation integration tests. **Production Parser, concrete AST nodes, Semantic Analyzer, production Type handlers (`byte`..`boolean`, `String`, arrays, reference types), Assembly Generator, CompilerPipeline, and CLI remain pending for Milestone 09B+.** Refer to [PROGRESS.md](PROGRESS.md) for the readiness checklist.
+> **Status Notice:** The shared foundation contracts are finalized and verified. The parser and concrete AST currently support `int` declarations, assignments, arithmetic, unary, bitwise, and shift expressions; other production stages (semantic analysis, concrete type handlers, assembly generation, `CompilerPipeline`, and CLI) remain pending. The parser currently fails fast on syntax errors. Refer to [PROGRESS.md](PROGRESS.md) for current verification details.
 
 ## 1. Overall Compiler Architecture
 
 `JavaCompiler` follows a classic, cleanly decoupled multi-stage compiler pipeline designed for independent team development and incremental Java language expansion:
 
-- **Front-End (`lexer`, `parser`, `ast`, `core`):** Converts Java source code into a token stream and constructs a structured, source-span-annotated Abstract Syntax Tree (AST) with extensible type-parser delegation.
+- **Front-End (`lexer`, `parser`, `ast`, `core`):** Converts Java source code into a token stream and constructs a structured, source-location-annotated Abstract Syntax Tree (AST).
 - **Middle-End (`types`, `semantic`):** Resolves symbols and scopes, validates semantic rules, attaches resolved type descriptors, and emits a validated Typed AST.
 - **Back-End (`codegen`):** Lowers the validated Typed AST into target x86 assembly without re-parsing source text or performing type inference.
 - **Cross-Cutting (`diagnostics`, `integration`):** Provides uniform error/warning reporting across all stages and orchestrates the end-to-end compilation pipeline.
@@ -15,7 +15,7 @@
 
 1. **Contract-First Modularity:** Every stage communicates strictly through immutable or well-bounded contracts (tokens, AST nodes, type descriptors, diagnostics, assembly artifacts).
 2. **Separation of Concerns:** Each stage performs one responsibility. Lexical scanning never builds AST nodes; parsing never runs semantic type checking; semantic analysis never emits x86 instructions; codegen never touches raw tokens.
-3. **Fail-Safe Diagnostics:** Every stage reports structured diagnostics with `SourceSpan` metadata to a shared `DiagnosticReporter` rather than throwing unstructured `RuntimeException`s for user-code errors.
+3. **Fail-Safe Diagnostics:** Stages report structured `Diagnostic` values with `SourceLocation` metadata through `DiagnosticCollector`; fail-fast stage errors carry the same diagnostic in a `CompilerException`.
 4. **Type Extensibility:** Type parsing (`AbstractTypeParser`) and type representation (`TypeDescriptor`) are designed to accommodate the full Java type family over time while keeping Milestone 03+ focused on the agreed integral-language subset.
 
 ---
@@ -26,7 +26,7 @@
 src/main/java/rkcc/compiler/
 ├── core/          # Shared stage contracts, AbstractTypeParser contract, type-parser registry
 ├── lexer/         # Lexical scanner, token model, token stream implementation
-├── parser/        # Grammar parser coordinating token streams and type parsers
+├── parser/        # Grammar parser consuming token streams
 ├── ast/           # AST node contracts, visitor/traversal interfaces, concrete AST nodes
 ├── semantic/      # Symbol tables, scopes, semantic validation, Typed AST output
 ├── types/         # TypeDescriptor contracts, TypeKind, primitive & reference type models
@@ -35,7 +35,7 @@ src/main/java/rkcc/compiler/
 └── diagnostics/   # Diagnostic severity, Diagnostic record/class, SourceSpan, DiagnosticReporter
 ```
 
-Each package currently contains `package-info.java` establishing module ownership and boundaries without premature placeholder implementation classes.
+Each package has `package-info.java` establishing module ownership and boundaries; implemented classes live alongside those package markers.
 
 ---
 
@@ -79,12 +79,12 @@ flowchart LR
 - **Error-Handling Expectations:** Report lexical errors (`DiagnosticSeverity.ERROR`) with exact `SourceSpan`, recover to the next valid character/token boundary when possible, and continue scanning so multiple lexical errors can be surfaced in one pass.
 
 ### Stage 2: Token Stream → Parser → AST
-- **Owner:** Jatin (`rkcc.compiler.parser`, `rkcc.compiler.ast`) — delegating extensible type declarations/literals/expressions to `AbstractTypeParser` handlers in `rkcc.compiler.core`.
-- **Responsibility:** Validate syntactic grammar rules against the `TokenStream`, coordinate registered `AbstractTypeParser` handlers for type-specific constructs, and construct an untyped syntactic AST (`CompilationUnit` / `AstNode` hierarchy).
-- **Expected Input:** `TokenStream` (plus registered `AbstractTypeParser` handlers where applicable).
-- **Expected Output:** `CompilationUnit` (root `AstNode` representing parsed declarations, statements, and expressions with `SourceSpan` metadata).
-- **Dependencies:** `rkcc.compiler.lexer` (read-only token/stream contracts), `rkcc.compiler.core`, `rkcc.compiler.ast`, `rkcc.compiler.diagnostics`.
-- **Error-Handling Expectations:** Report syntax errors (`Unexpected token`, `Missing semicolon`, etc.) via `DiagnosticReporter` with expected vs. actual token details and source spans; synchronize at statement/block boundaries (`;`, `}`) to avoid cascading failures.
+- **Owner:** Jatin (`rkcc.compiler.parser`, `rkcc.compiler.ast`).
+- **Responsibility:** `Parser.parse(TokenStream, DiagnosticCollector)` parses the implemented integer subset and constructs an untyped AST. Type-specific delegation through `AbstractTypeParser` is not currently used by this parser.
+- **Expected Input:** EOF-terminated `TokenStream` and a `DiagnosticCollector`.
+- **Expected Output:** `CompilationUnit` (`AstNode`) with source-located statements and expressions.
+- **Dependencies:** `rkcc.compiler.lexer` (read-only token/stream contracts), `rkcc.compiler.ast`, `rkcc.compiler.diagnostics`.
+- **Error Handling:** Reports one structured syntax diagnostic through `DiagnosticCollector` and throws `CompilerException`; statement-level error recovery is not implemented yet.
 
 ### Stage 3: AST → Semantic Analyzer → Typed AST
 - **Owner:** Janesh (`rkcc.compiler.semantic`, `rkcc.compiler.types`)
@@ -110,10 +110,12 @@ flowchart LR
 
 ## 5. Implemented Contracts & Provisional Future Signatures
 
-> **Milestone 09A Update:** Finalized shared foundation contracts (`AstNode` now exposes `default Optional<SourceLocation> location()`, `AssemblyGenerationContext` validates non-null attribute keys/values, and all foundation integration workflows are verified). Provisional stage drivers (`Parser`, `TypedAstNode`, `SemanticAnalyzer`, `AssemblyArtifact`, `CodeGenerator`, `CompilationResult`, `CompilerPipeline`) remain design proposals awaiting Milestone 09B team alignment.
+> **Status Update:** Shared foundation contracts are finalized. `Parser` and the initial concrete AST are implemented for the integer subset. `TypedAstNode`, `SemanticAnalyzer`, `AssemblyArtifact`, `CodeGenerator`, `CompilationResult`, and `CompilerPipeline` remain future-stage proposals.
 
-### Finalized Foundation Contracts (Milestones 03–09A)
+### Implemented Contracts
 
+- **`rkcc.compiler.parser.Parser`**: `parse(TokenStream, DiagnosticCollector)` returns an untyped `CompilationUnit` and records then throws on the first syntax error.
+- **`rkcc.compiler.ast` statement/expression nodes**: `CompilationUnit`, `VariableDeclarationNode`, `AssignmentNode`, `BinaryExpressionNode`, `UnaryExpressionNode`, `IntegerLiteralNode`, and `VariableReferenceNode` implement the shared `AstNode` contract.
 - **`rkcc.compiler.core.TypeRegistry`**: Session-scoped registry mapping case-sensitive Java type names to `AbstractTypeParser<?>` instances (`register`, atomic multi-type registration, `resolve`, `resolveRequired`, `resolve(Token)`, `supports`, `unregister`, `getRegisteredTypes`, `getRegisteredParsers`, `size`, `isEmpty`).
 - **`rkcc.compiler.core.AbstractTypeParser<T extends AstNode>`**: Extensible base class for type parsing and assembly delegation (`getTypeDescriptor()`, `getSupportedTypeName()`, `getSupportedTypeNames()`, `supports(...)`, `parse(TokenStream)`, `generateAssembly(...)`).
 - **`rkcc.compiler.core.AssemblyBackend` & `AssemblyGenerationContext`**: Backend delegation SPI (`targetName()`, `emitAssembly(AstNode, TypeDescriptor, AssemblyGenerationContext)`).
@@ -123,6 +125,8 @@ flowchart LR
 - **`rkcc.compiler.lexer.*`**: `TokenType`, `Token`, `TokenStream`, `ListTokenStream`, `UnexpectedTokenException`, `Lexer`, `LexicalException`.
 
 ### Provisional Future Contracts (Not Yet Implemented)
+
+The snippets below describe future stages and do not replace the implemented `Lexer` or `Parser` APIs. In particular, the implemented parser uses `DiagnosticCollector`, not the proposed `DiagnosticReporter`.
 
 #### Diagnostics (`rkcc.compiler.diagnostics`)
 
@@ -150,16 +154,8 @@ public interface DiagnosticReporter {
 #### Stage Driver Contracts (`lexer`, `parser`, `semantic`, `codegen`, `integration`)
 
 ```java
-public interface Lexer {
-    TokenStream tokenize(String sourceName, String sourceCode, DiagnosticReporter diagnostics);
-}
-
 public interface AstVisitor<R> {
     // Visitor dispatch methods defined alongside concrete AST node hierarchy
-}
-
-public interface Parser {
-    AstNode parse(TokenStream tokens, DiagnosticReporter diagnostics);
 }
 
 public interface TypedAstNode {
@@ -263,7 +259,7 @@ public final class ExampleCustomTypeParser extends AbstractTypeParser<AstNode> {
 ### How `AbstractTypeParser` Enforces Separation of Concerns
 
 1. **Extensible Type Handlers:** New Java types can be plugged in via subclasses of `AbstractTypeParser<T>` without rewriting core `Parser` control flow.
-2. **No Parser Duplication:** `Parser` owns compilation-unit grammar, operator precedence, and recovery; `AbstractTypeParser` focuses strictly on type-specific syntax recognition and validated AST construction.
+2. **No Parser Duplication:** `Parser` owns compilation-unit grammar and operator precedence; future statement-level recovery and type-parser integration remain separate from `AbstractTypeParser`, which focuses on type-specific syntax recognition and AST construction.
 3. **Backend Delegation Without Codegen Duplication:** `AbstractTypeParser` never emits x86 assembly directly; `generateAssembly(...)` validates the AST node, type metadata, and context, then delegates emission to `AssemblyBackend.emitAssembly(...)`.
 
 ---
@@ -293,7 +289,7 @@ diagnostics      -> (no internal compiler dependencies; owns SourceLocation)
 lexer (contract) -> diagnostics (Token uses SourceLocation; TokenType, TokenStream)
 ast (contract)   -> types, diagnostics (SourceLocation)
 core             -> diagnostics, types, lexer (Token/TokenType/TokenStream), ast (AstNode)
-parser           -> diagnostics, core, lexer, ast
+parser           -> diagnostics, lexer, ast (core type-parser integration is future work)
 semantic         -> diagnostics, core, ast, types
 codegen          -> diagnostics, core (AssemblyBackend, AssemblyGenerationContext), types, ast, semantic
 integration      -> all module contracts (orchestration layer)
@@ -304,7 +300,7 @@ Rules enforced by this graph:
 - `lexer` token contracts (`TokenType`, `Token`, `TokenStream`) depend only on `diagnostics.SourceLocation`.
 - `core` defines `AbstractTypeParser` and the `AssemblyBackend` SPI port, while `codegen` implements `AssemblyBackend` — keeping `core` and `codegen` completely acyclic.
 - `codegen` depends on `semantic` / `ast` / `types` / `core`, never on `lexer` or `parser`.
-- `parser` depends on `lexer` contracts, `core`, and `ast`, never on `semantic` or `codegen`.
+- `parser` currently depends on `lexer` contracts and `ast`; future type-parser integration may add a dependency on `core`. It never depends on `semantic` or `codegen`.
 
 ---
 

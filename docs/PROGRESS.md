@@ -15,6 +15,7 @@
 | **`TypeRegistry`** | Complete | [TypeRegistry.java](../src/main/java/rkcc/compiler/core/TypeRegistry.java), 6 unit/example tests |
 | **Shared interfaces (`AstNode`, `TypeDescriptor`, `AssemblyBackend`, `AssemblyGenerationContext`)** | Complete | Finalized with `AstNode.location()` & `AssemblyGenerationContext` attribute validation |
 | **Foundation integration tests & fixtures** | Complete | `FoundationTestFixtures` & `CompilerFoundationIntegrationTest` (6 integration tests) |
+| **Integer-subset parser & AST** | Implemented on `jatin/parser-ast` | Parser, concrete AST nodes, and 10 focused JUnit tests; Maven verification pending because Maven is unavailable |
 | **Developer documentation** | Complete | `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `TEAM_CONTRACT.md`, `PROGRESS.md`, `DEVELOPER_GUIDE.md` |
 
 ---
@@ -72,12 +73,19 @@
   - `TokenTypeTest`: `3`
   - `CompilerFoundationIntegrationTest`: `6`
 
+### Parser Worktree Verification
+
+- Production sources compile with `javac --release 17`.
+- All test sources compile against the cached JUnit 5 dependencies.
+- All 72 `@Test` methods pass when invoked with the cached JUnit assertions (including 10 parser tests); Surefire/JUnit engine was not available to run.
+- Maven verification was not run because `mvn` is not available in the environment.
+
 ---
 
 ## 5. Known Limitations & Unresolved Technical Decisions
 
 ### Known Limitations
-- No concrete production `Parser`, `AstNode` hierarchy, `SemanticAnalyzer`, `TypeDescriptor`/`AbstractTypeParser` implementations, x86 `AssemblyBackend`, `CompilerPipeline`, or CLI exist yet; Milestone 09A integration workflows exercise test-only parsers and stub backends under `src/test`.
+- Parser/AST support is currently limited to `int` declarations, assignments, integer expressions, and fail-fast syntax diagnostics. Statement-level recovery, semantic analysis, concrete type descriptors/parsers, x86 `AssemblyBackend`, `CompilerPipeline`, and CLI remain unimplemented.
 - `Lexer` supports the `TokenType` lexical subset and fails fast on the first lexical error via `LexicalException` (after reporting to `DiagnosticCollector`).
 
 ### Unresolved Technical Decisions

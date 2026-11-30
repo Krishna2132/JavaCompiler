@@ -2,7 +2,7 @@
 
 This document defines module ownership, finalized shared Java contracts, provisional stage boundaries, and testing/integration expectations enabling **Krishna**, **Jatin**, **Janesh**, **Riya**, **Ayush**, and **Ankit** to work independently and integrate cleanly.
 
-> **Status Notice (Milestone 09A):** All shared foundation contracts below are implemented, finalized, and verified (`mvn clean test` & `mvn clean verify`). Provisional stage-driver interfaces (`Parser`, `SemanticAnalyzer`, `TypedAstNode`, `CodeGenerator`, `CompilerPipeline`) remain design proposals awaiting Milestone 09B team integration alignment.
+> **Status Notice:** Shared foundation contracts are implemented and finalized. The initial integer-subset `Parser` and AST nodes are implemented; semantic analysis, typed AST, code generation, and pipeline stage drivers remain future work.
 
 ---
 
@@ -14,14 +14,14 @@ This document defines module ownership, finalized shared Java contracts, provisi
 | --- | --- |
 | `rkcc.compiler.diagnostics` | `SourceLocation(int line, int column, int offset)` (`START`, `formatCompact()`)<br>`DiagnosticSeverity` (`ERROR`, `WARNING`, `INFO`, `isError()`, `isWarning()`, `isInfo()`)<br>`CompilerPhase` (`LEXICAL_ANALYSIS`, `SYNTAX_ANALYSIS`, `SEMANTIC_ANALYSIS`, `TYPE_CHECKING`, `CODE_GENERATION`, `INTERNAL`, `displayName()`)<br>`DiagnosticCode` (`code()`, `defaultPhase()`, `defaultDescription()`, `fromCode(String)`)<br>`Diagnostic(DiagnosticCode, DiagnosticSeverity, CompilerPhase, String, Optional<SourceLocation>, Optional<String>)` + `error(...)`, `warning(...)`, `info(...)`<br>`DiagnosticCollector` (`report`, `reportError`, `reportWarning`, `reportInfo`, `getDiagnostics`, `getErrors`, `getWarnings`, `getInfoDiagnostics`, `getBySeverity`, `size`, `countBySeverity`, `hasErrors`, `hasWarnings`, `isEmpty`, `clear`)<br>`DiagnosticFormatter` (`format(Diagnostic)`, `format(Diagnostic, String)`, `formatAll(Collection<Diagnostic>, String)`)<br>`CompilerException` (`getDiagnostic()`, `getCode()`, `getPhase()`, `getSourceLocation()`) |
 | `rkcc.compiler.types` | `TypeCategory` (`INTEGRAL`, `FLOATING_POINT`, `BOOLEAN`, `CHAR`, `STRING`, `ARRAY`, `REFERENCE`, `VOID`, `UNKNOWN`, `isPrimitiveCategory()`, `isReferenceCategory()`, `isVoid()`)<br>`TypeDescriptor` (`typeName()`, `category()`, `byteSize()`, `isSigned()`, `isPrimitive()`, `isAssignableTo(TypeDescriptor)`) |
-| `rkcc.compiler.ast` | `AstNode` (`nodeKind()`, `typeDescriptor()`, `default Optional<SourceLocation> location()`) |
+| `rkcc.compiler.ast` | `AstNode` (`nodeKind()`, `typeDescriptor()`, `default Optional<SourceLocation> location()`)<br>`CompilationUnit`, `VariableDeclarationNode`, `AssignmentNode`, `BinaryExpressionNode`, `UnaryExpressionNode`, `IntegerLiteralNode`, `VariableReferenceNode` |
 | `rkcc.compiler.lexer` | `TokenType` (`fixedLexeme()`, `category()`, `isPrimitiveTypeKeyword()`, `isLiteral()`, `isArithmeticOperator()`, `isAssignmentOperator()`, `isBitwiseOperator()`, `isComparisonOperator()`, `isLogicalOperator()`, `fromKeyword(String)`)<br>`Token(TokenType type, String lexeme, SourceLocation location)` (`Token.eof(SourceLocation)`, `is(TokenType)`, `isPrimitiveTypeKeyword()`)<br>`TokenStream` (`peek()`, `peek(int)`, `advance()`, `previous()`, `check(TokenType)`, `match(TokenType)`, `match(TokenType...)`, `consume(TokenType, String)`, `consume(TokenType, String, DiagnosticCollector)`, `isAtEnd()`, `position()`)<br>`ListTokenStream(List<Token>)`<br>`Lexer` (`tokenize(String)`, `tokenize(String, DiagnosticCollector)`, `tokenizeToStream(String)`, `tokenizeToStream(String, DiagnosticCollector)`)<br>`LexicalException`, `UnexpectedTokenException` (both extend `CompilerException`) |
 | `rkcc.compiler.core` | `AssemblyGenerationContext` (`getTargetArchitecture()`, `getSectionHint()`, `getAttributes()`)<br>`AssemblyBackend` (`targetName()`, `emitAssembly(AstNode, TypeDescriptor, AssemblyGenerationContext)`)<br>`AbstractTypeParser<T extends AstNode>` (`getTypeDescriptor()`, `getSupportedTypeName()`, `getSupportedTypeNames()`, `supports(String)`, `supports(TokenStream)`, `requireSupportedType(String)`, `parse(TokenStream)`, `getAssemblyBackend()`, `generateAssembly(T, AssemblyGenerationContext)`, `generateAssembly(T, AssemblyGenerationContext, AssemblyBackend)`)<br>`TypeRegistry` (`register(AbstractTypeParser<?>)`, `register(String, AbstractTypeParser<?>)`, `register(Collection<String>, AbstractTypeParser<?>)`, `register(AbstractTypeParser<?>, DiagnosticCollector)`, `resolve(String)`, `resolve(String, DiagnosticCollector)`, `resolveRequired(String)`, `resolve(Token)`, `resolve(Token, DiagnosticCollector)`, `supports(String)`, `supports(Token)`, `unregister(String)`, `getRegisteredTypes()`, `getRegisteredParsers()`, `size()`, `isEmpty()`) |
+| `rkcc.compiler.parser` | `Parser` (`parse(TokenStream, DiagnosticCollector)` → `CompilationUnit`; fail-fast `CompilerException` on syntax errors) |
 
 ### Provisional Stage Interfaces (Pending Team Alignment in Milestone 09B)
 
 The following stage driver contracts remain architectural proposals in [ARCHITECTURE.md](ARCHITECTURE.md#5-implemented-contracts--provisional-future-signatures) and are **not yet Java files**:
-- `Parser` (`rkcc.compiler.parser`)
 - `TypedAstNode`, `SemanticAnalyzer` (`rkcc.compiler.semantic`)
 - `AssemblyArtifact`, `CodeGenerator` (`rkcc.compiler.codegen`)
 - `CompilationResult`, `CompilerPipeline` (`rkcc.compiler.integration`)
@@ -39,21 +39,19 @@ The following stage driver contracts remain architectural proposals in [ARCHITEC
 
 ### Jatin — Parser & Abstract Syntax Tree
 - **Expected Packages:** `rkcc.compiler.parser`, `rkcc.compiler.ast`
-- **Responsibilities:** Syntax analysis, variable declarations, assignment statements, arithmetic expressions, operator precedence, AST construction.
-- **Shared Interfaces Consumed/Implemented:** `TokenStream`, `Token`, `TokenType`, `TypeRegistry`, `AbstractTypeParser`, `AstNode`, `DiagnosticCollector`, `DiagnosticCode` (`SYN001`–`SYN004`), `SourceLocation`.
+- **Responsibilities:** Syntax analysis for `int` declarations, assignments, arithmetic/unary/bitwise/shift expressions, operator precedence, and AST construction.
+- **Shared Interfaces Consumed/Implemented:** `TokenStream`, `Token`, `TokenType`, `AstNode`, `DiagnosticCollector`, `DiagnosticCode` (`SYN001`–`SYN004`), `SourceLocation`. Type-parser delegation through `TypeRegistry`/`AbstractTypeParser` is future integration work.
 - **Required Method Signatures (Actual Contracts Used):**
-  - `TokenStream.peek()`, `TokenStream.advance()`, `TokenStream.match(TokenType...)`, `TokenStream.consume(TokenType, String, DiagnosticCollector)`
-  - `TypeRegistry.resolve(Token, DiagnosticCollector)`
+  - `Parser.parse(TokenStream, DiagnosticCollector)` → `CompilationUnit`
   - `AstNode`: `nodeKind()`, `typeDescriptor()`, `location()`
-- **Expected Input / Output:** `TokenStream` (+ `TypeRegistry` & `DiagnosticCollector`) → root `AstNode` tree (carrying `SourceLocation` on nodes).
-- **Error-Handling Requirements:** Report syntax errors (`SYN_UNEXPECTED_TOKEN`, `SYN_EXPECTED_TOKEN_MISSING`, `SYN_UNEXPECTED_END_OF_INPUT`, `SYN_INVALID_EXPRESSION`) via `DiagnosticCollector` / `UnexpectedTokenException` without swallowing `CompilerException`s.
-- **Dependencies:** `diagnostics`, `lexer`, `core`, `ast`, `types`.
-- **Testing Requirements:** JUnit 5 tests under `src/test/java/rkcc/compiler/parser/` and `ast/` covering valid grammar, precedence, `AbstractTypeParser` delegation, and syntax error reporting.
+- **Expected Input / Output:** `TokenStream` + `DiagnosticCollector` → `CompilationUnit` AST.
+- **Error-Handling Requirements:** Record one syntax diagnostic (`SYN001`–`SYN004`) and throw `CompilerException` at the first syntax error. Recovery is not yet implemented.
+- **Dependencies:** `diagnostics`, `lexer`, `ast`.
+- **Testing Requirements:** JUnit 5 tests under `src/test/java/rkcc/compiler/parser/` and `ast/` covering valid grammar, precedence, associativity, and syntax error reporting.
 - **Integration Example:**
   ```java
-  Optional<AbstractTypeParser<?>> typeParser = registry.resolve(tokens.peek(), diagnostics);
-  AstNode declType = typeParser.map(p -> p.parse(tokens)).orElse(null);
-  Token name = tokens.consume(TokenType.IDENTIFIER, "Expected variable name", diagnostics);
+  TokenStream tokens = new Lexer().tokenizeToStream(source, diagnostics);
+  CompilationUnit unit = new Parser().parse(tokens, diagnostics);
   ```
 
 ### Janesh — Semantic Analysis & Integer Type System

@@ -28,11 +28,11 @@ Java Source Code -> Lexer -> Token Stream -> Parser -> AST -> Semantic Analyzer 
 
 | Package | Responsibility | Owner |
 | --- | --- | --- |
-| `rkcc.compiler.core` | Core stage contracts and planned `AbstractTypeParser` | Krishna |
+| `rkcc.compiler.core` | Core stage contracts, `AbstractTypeParser`, and type registry | Krishna |
 | `rkcc.compiler.lexer` | Lexical analysis and token stream generation | Krishna |
 | `rkcc.compiler.diagnostics` | Shared diagnostics, severities, and source spans | Krishna |
 | `rkcc.compiler.integration` | End-to-end compiler pipeline orchestration | Krishna |
-| `rkcc.compiler.parser` | Syntactic analysis and type-parser coordination | Jatin |
+| `rkcc.compiler.parser` | Syntactic analysis and AST construction; type-parser coordination is future work | Jatin |
 | `rkcc.compiler.ast` | AST node contracts and structural representations | Jatin |
 | `rkcc.compiler.semantic` | Symbol tables, semantic validation, and typed AST | Janesh |
 | `rkcc.compiler.types` | Extensible type system (initial integral subset first) | Janesh *(with Krishna on shared descriptors)* |
@@ -68,4 +68,5 @@ mvn clean package
   - Finalized shared contracts (`AstNode.location()`, `AssemblyGenerationContext` attribute validation, updated package Javadocs) without creating speculative production stubs.
   - Added reusable test fixtures ([FoundationTestFixtures.java](src/test/java/rkcc/compiler/integration/FoundationTestFixtures.java)), 6 foundation integration workflow tests ([CompilerFoundationIntegrationTest.java](src/test/java/rkcc/compiler/integration/CompilerFoundationIntegrationTest.java)), and [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md).
   - Verified with `mvn clean test` and `mvn clean verify`: 62 tests passing (`56` unit tests + `6` foundation integration tests, `0` failures).
-- **Pending (Milestone 09B & Future):** `Parser` & concrete AST nodes (Jatin), `SemanticAnalyzer` & integer type system (Janesh), `String` type module (Ayush), `boolean` type module (Ankit), x86 assembly backend (Riya), `CompilerPipeline`, CLI, and end-to-end compilation tests.
+- **Parser/AST (Jatin):** Initial `int` subset implemented on `jatin/parser-ast`; Maven verification and team integration remain pending.
+- **Pending (Milestone 09B & Future):** `SemanticAnalyzer` & integer type system (Janesh), `String` type module (Ayush), `boolean` type module (Ankit), x86 assembly backend (Riya), `CompilerPipeline`, CLI, and end-to-end compilation tests.
