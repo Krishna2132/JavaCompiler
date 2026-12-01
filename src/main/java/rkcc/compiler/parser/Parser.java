@@ -6,9 +6,11 @@ import java.util.Optional;
 import rkcc.compiler.ast.AssignmentNode;
 import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
+import rkcc.compiler.ast.CastExpressionNode;
 import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
 import rkcc.compiler.ast.Expression;
+import rkcc.compiler.ast.FloatingPointLiteralNode;
 import rkcc.compiler.ast.IntegerLiteralNode;
 import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
@@ -60,6 +62,7 @@ public final class Parser {
     private static TypeRegistry defaultIntegralRegistry() {
         TypeRegistry registry = new TypeRegistry();
         registry.register(new IntegralTypeParser());
+        registry.register(new FloatingPointTypeParser());
         return registry;
     }
 
@@ -216,31 +219,65 @@ public final class Parser {
         }
 
         private Expression parseUnary() {
-            List<Token> operators = new ArrayList<>();
-            while (tokens.check(TokenType.PLUS)
-                    || tokens.check(TokenType.MINUS)
-                    || tokens.check(TokenType.BITWISE_COMPLEMENT)) {
-                Token op = tokens.advance();
-                if (operators.size() >= MAX_EXPRESSION_DEPTH) {
-                    throw syntaxError(
-                            DiagnosticCode.SYN_INVALID_EXPRESSION,
-                            "Expression nesting exceeds maximum supported depth of " + MAX_EXPRESSION_DEPTH,
-                            op.location());
+            List<Object> prefixes = new ArrayList<>();
+            while (true) {
+                if (tokens.check(TokenType.PLUS)
+                        || tokens.check(TokenType.MINUS)
+                        || tokens.check(TokenType.BITWISE_COMPLEMENT)) {
+                    Token op = tokens.advance();
+                    checkPrefixDepth(prefixes.size(), op.location());
+                    prefixes.add(op);
+                    continue;
                 }
-                operators.add(op);
+                if (tokens.check(TokenType.LEFT_PAREN) && tokens.peek(2).is(TokenType.RIGHT_PAREN)) {
+                    Optional<AbstractTypeParser<?>> castParser = typeRegistry.resolve(tokens.peek(1));
+                    if (castParser.isPresent() && castParser.get().supports(tokens.peek(1).lexeme())) {
+                        Token leftParen = tokens.advance(); // '('
+                        checkPrefixDepth(prefixes.size(), leftParen.location());
+                        Token typeToken = tokens.peek();
+                        AstNode parsedType = castParser.get().parse(tokens);
+                        String typeName = parsedType.typeDescriptor()
+                                .map(TypeDescriptor::typeName)
+                                .orElse(typeToken.lexeme());
+                        expect(TokenType.RIGHT_PAREN, DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
+                                "Expected ')' after cast type '" + typeName + "'");
+                        prefixes.add(new PendingCast(typeName, leftParen.location()));
+                        continue;
+                    }
+                }
+                break;
             }
             Expression expression = parsePrimary();
-            for (int i = operators.size() - 1; i >= 0; i--) {
-                Token operator = operators.get(i);
-                expression = new UnaryExpressionNode(operator, expression, operator.location());
+            for (int i = prefixes.size() - 1; i >= 0; i--) {
+                Object prefix = prefixes.get(i);
+                if (prefix instanceof Token op) {
+                    expression = new UnaryExpressionNode(op, expression, op.location());
+                } else if (prefix instanceof PendingCast cast) {
+                    expression = new CastExpressionNode(cast.targetType(), expression, cast.location());
+                }
             }
             return expression;
         }
+
+        private void checkPrefixDepth(int prefixCount, SourceLocation location) {
+            if (prefixCount + expressionDepth >= MAX_EXPRESSION_DEPTH) {
+                throw syntaxError(
+                        DiagnosticCode.SYN_INVALID_EXPRESSION,
+                        "Expression nesting exceeds maximum supported depth of " + MAX_EXPRESSION_DEPTH,
+                        location);
+            }
+        }
+
+        private record PendingCast(String targetType, SourceLocation location) {}
 
         private Expression parsePrimary() {
             if (tokens.check(TokenType.INTEGER_LITERAL)) {
                 Token literal = tokens.advance();
                 return new IntegerLiteralNode(literal.lexeme(), literal.location());
+            }
+            if (tokens.check(TokenType.FLOATING_POINT_LITERAL)) {
+                Token literal = tokens.advance();
+                return new FloatingPointLiteralNode(literal.lexeme(), literal.location());
             }
             if (tokens.check(TokenType.CHARACTER_LITERAL)) {
                 Token literal = tokens.advance();
