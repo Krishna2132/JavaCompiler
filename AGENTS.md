@@ -21,12 +21,14 @@ Key goals:
 
 ## 2. Team Responsibilities
 
-| Developer | Primary Role | Owned Packages / Scope |
+| **Developer** | **Primary Role** | **Owned Packages / Scope** |
 | --- | --- | --- |
-| **Krishna** | Core Architect & Pipeline Lead | `rkcc.compiler.core`, `rkcc.compiler.lexer`, `rkcc.compiler.diagnostics`, `rkcc.compiler.integration`, shared contracts, `AbstractTypeParser` base architecture |
+| **Krishna** | Core Architect & Pipeline Lead | `rkcc.compiler.core`, `rkcc.compiler.lexer`, `rkcc.compiler.diagnostics`, `rkcc.compiler.integration`, shared contracts, `AbstractTypeParser`, `TypeRegistry`, `CompilerPipeline`, CLI |
 | **Jatin** | Frontend Syntax Lead | `rkcc.compiler.parser`, `rkcc.compiler.ast` |
-| **Janesh** | Type System & Semantics Lead | `rkcc.compiler.semantic`, `rkcc.compiler.types` (initial integer type system and semantic rules; extensible type descriptors coordinated with Krishna) |
-| **Riya** | Backend Codegen Lead | `rkcc.compiler.codegen` (x86 assembly generation) |
+| **Janesh** | Type System & Semantics Lead | `rkcc.compiler.semantic`, `rkcc.compiler.types` (integral type system `byte`, `short`, `char`, `int`, `long` and semantic rules) |
+| **Riya** | Backend Codegen Lead | `rkcc.compiler.codegen` (Linux x86-64 NASM assembly generation) |
+| **Ayush** | String Type Lead *(pending)* | Future `String` type module |
+| **Ankit** | Boolean Type Lead *(pending)* | Future `boolean` type module |
 
 ## 3. Technology Stack
 
@@ -44,19 +46,23 @@ Every contributor (human or AI agent) must respect package ownership boundaries:
 2. **Contract changes require cross-module alignment:** Any modification to shared interfaces, token models, AST contracts, type descriptors, or diagnostic models must be documented in [docs/TEAM_CONTRACT.md](docs/TEAM_CONTRACT.md) and must not break downstream compilation.
 3. **Acyclic dependencies:** Dependencies must flow along the compiler pipeline and shared contracts (`types`, `lexer` token contracts, `ast` node contract, `core`, `diagnostics`). `core` holds shared SPI ports (`AssemblyBackend`, `AssemblyGenerationContext`, `AbstractTypeParser`), so `types`, `lexer` token contracts, and `ast` must not depend on `core`; `codegen` implements `AssemblyBackend` without `core` depending on `codegen`. Backend (`codegen`) must never depend on `lexer` or `parser`; `parser` must never emit assembly; `AbstractTypeParser` must not duplicate `Parser` orchestration or `CodeGenerator` emission.
 4. **No speculative placeholders:** Do not create empty stub classes for unimplemented stages. Only shared contracts required by active milestones (`TypeCategory`, `TypeDescriptor`, `Token`, `TokenStream`, `AstNode`, `AssemblyGenerationContext`, `AssemblyBackend`, `AbstractTypeParser`) are implemented; remaining packages stay documented via `package-info.java` until their owning milestone begins.
-5. **Truthful status reporting:** Never claim that `byte`, `short`, `int`, `long`, `char`, `float`, `double`, `boolean`, `String`, arrays, reference types, or unbuilt compiler stages (`Lexer`, `Parser`, concrete AST nodes, `SemanticAnalyzer`, `CodeGenerator`, `DiagnosticReporter`, `CompilerPipeline`) are implemented until their code and passing tests exist in the repository.
+5. **Truthful status reporting:** Never claim that `float`, `double`, `boolean`, `String`, arrays, reference types, or unbuilt features are implemented until their code and passing tests exist in the repository. Note that Linux x86-64 NASM native execution requires NASM + Linux/WSL and must not be claimed as executed when those tools are absent.
 
 ## 5. Development Workflow
 
 For every new milestone or task:
 
-1. **Read Project Context:** Review `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/TEAM_CONTRACT.md`, and `docs/PROGRESS.md`.
-2. **Verify Baseline:** Confirm the current branch (`git branch --show-current`), clean working tree (`git status`), and passing build (`mvn clean test`).
-3. **Stay Within Scope:** Implement only the classes and tests assigned to the active milestone and owning developer.
-4. **Write Automated Tests:** Add JUnit 5 unit tests in `src/test/java/rkcc/compiler/<module>/` covering both valid inputs and diagnostic/error cases.
-5. **Validate Build:** Run `mvn clean test` after final edits and confirm zero failures, zero errors, and zero skipped tests.
-6. **Update Tracking Docs:** Update `docs/PROGRESS.md` (and `README.md` or `docs/ARCHITECTURE.md` if contracts or milestones changed).
-7. **Commit Cleanly:** Create meaningful, scoped commits on your feature branch. Never create empty or artificial commits.
+1. **Read Project Context:** Review `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/TEAM_CONTRACT.md`, `docs/TEAM_INTEGRATION_AUDIT.md`, and `docs/PROGRESS.md`.
+2. **Verify Baseline:** Confirm the current branch (`git branch --show-current`), clean working tree (`git status`), and passing build (`mvn clean verify`).
+3. **Stay Within Scope:** Implement only the classes and tests assigned to the active milestone and owning developer (or explicit integration bridges during integration phases).
+4. **Write Automated Tests:** Add JUnit 5 unit and integration tests in `src/test/java/rkcc/compiler/<module>/` covering both valid inputs and diagnostic/error cases.
+5. **Validate Build:** Run `mvn clean verify` after final edits and confirm zero unexpected failures, zero errors, and `git diff --check` clean.
+6. **Update Tracking Docs:** Update `docs/PROGRESS.md` and relevant architectural/work-log documentation.
+7. **Granular Commit Policy:**
+   - Commit incrementally after each independently meaningful, verified unit of work (prefer one file or tightly coupled group per commit).
+   - Stage explicit file paths rather than indiscriminately running `git add .`.
+   - Use actual system timestamps and Conventional Commits (`feat(...)`, `fix(...)`, `test(...)`, `docs(...)`).
+   - Preserve existing team commit history; never squash, amend pushed/shared commits, or create empty commits.
 
 ## 6. Git Management Rules
 
