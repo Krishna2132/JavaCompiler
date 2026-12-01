@@ -1,6 +1,6 @@
 # Compiler Architecture — RKCC JavaCompiler
 
-> **Status Notice:** The shared foundation contracts are finalized and verified. The parser and concrete AST currently support `int` declarations, assignments, arithmetic, unary, bitwise, and shift expressions; other production stages (semantic analysis, concrete type handlers, assembly generation, `CompilerPipeline`, and CLI) remain pending. The parser currently fails fast on syntax errors. Refer to [PROGRESS.md](PROGRESS.md) for current verification details.
+> **Status Notice:** End-to-end compiler integration (`Milestone 09B`) is completed on branch `krishna/compiler-integration`: `Lexer` -> `Parser` (with `TypeRegistry` & `IntegralTypeParser`) -> `AstSemanticAdapter` -> `SemanticAnalyzer` -> `X86AssemblyGenerator` (`x86_64-nasm-proposed`), orchestrated by `CompilerPipeline` and `CompilerCli`. All five integral primitive types (`byte`, `short`, `char`, `int`, `long`) are supported across statements, declarations, assignments, and arithmetic/unary/bitwise/shift expressions. `float`, `double`, `boolean`, `String`, arrays, and classes/methods remain pending. Refer to [PROGRESS.md](PROGRESS.md) and [COMPILER_PIPELINE.md](COMPILER_PIPELINE.md) for current details.
 
 ## 1. Overall Compiler Architecture
 
@@ -270,12 +270,12 @@ The architecture (`TypeDescriptor`, `TypeCategory`, `AbstractTypeParser`) is exp
 
 | Type Group | Planned Types | Initial Milestone Focus | Current Status |
 | --- | --- | --- | --- |
-| **Integral Primitives** | `byte`, `short`, `int`, `long` | **Agreed initial subset** (integer subset first) | **Not yet implemented** |
-| **Other Primitives** | `char`, `float`, `double`, `boolean` | Post-initial milestones | **Not yet implemented** |
-| **Standard Library / Composite** | `String`, Arrays (`T[]`) | Post-primitive milestones | **Not yet implemented** |
+| **Integral Primitives** | `byte`, `short`, `int`, `long` | **Agreed initial subset** (integer subset first) | **Implemented & integrated** (`IntegerType`, `IntegralTypeParser`, `SemanticAnalyzer`, `X86AssemblyGenerator`) |
+| **Other Primitives** | `char`, `float`, `double`, `boolean` | Post-initial milestones | **`char` implemented & integrated**; `float`, `double`, `boolean` pending |
+| **Standard Library / Composite** | `String`, Arrays (`T[]`) | Post-primitive milestones | **Not yet implemented** (Ayush's `String` module pending) |
 | **Object-Oriented** | Reference types (classes/objects) | Long-term milestones | **Not yet implemented** |
 
-> **Important:** None of these data types are implemented in Milestone 02. Only the architectural boundaries and extensibility hooks have been designed.
+> **Note:** All five integral primitive types (`byte`, `short`, `char`, `int`, `long`) are integrated across lexer, parser (`TypeRegistry` + `IntegralTypeParser`), semantic analysis, and Linux x86-64 NASM codegen. Non-integral types (`float`, `double`, `boolean`, `String`, arrays, reference types) remain pending.
 
 ---
 
@@ -289,10 +289,10 @@ diagnostics      -> (no internal compiler dependencies; owns SourceLocation)
 lexer (contract) -> diagnostics (Token uses SourceLocation; TokenType, TokenStream)
 ast (contract)   -> types, diagnostics (SourceLocation)
 core             -> diagnostics, types, lexer (Token/TokenType/TokenStream), ast (AstNode)
-parser           -> diagnostics, lexer, ast (core type-parser integration is future work)
+parser           -> diagnostics, lexer, ast, core (TypeRegistry, AbstractTypeParser), types (IntegerType)
 semantic         -> diagnostics, core, ast, types
 codegen          -> diagnostics, core (AssemblyBackend, AssemblyGenerationContext), types, ast, semantic
-integration      -> all module contracts (orchestration layer)
+integration      -> all module contracts (orchestration layer: AstSemanticAdapter, CompilerPipeline, CompilerCli)
 ```
 
 Rules enforced by this graph:
@@ -300,7 +300,7 @@ Rules enforced by this graph:
 - `lexer` token contracts (`TokenType`, `Token`, `TokenStream`) depend only on `diagnostics.SourceLocation`.
 - `core` defines `AbstractTypeParser` and the `AssemblyBackend` SPI port, while `codegen` implements `AssemblyBackend` — keeping `core` and `codegen` completely acyclic.
 - `codegen` depends on `semantic` / `ast` / `types` / `core`, never on `lexer` or `parser`.
-- `parser` currently depends on `lexer` contracts and `ast`; future type-parser integration may add a dependency on `core`. It never depends on `semantic` or `codegen`.
+- `parser` integrates `core`'s `TypeRegistry` and `AbstractTypeParser` via `IntegralTypeParser`, and never depends on `semantic` or `codegen`.
 
 ---
 
