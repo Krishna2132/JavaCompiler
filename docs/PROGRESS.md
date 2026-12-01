@@ -56,26 +56,21 @@
 
 - [ ] **Boolean type module integration (Ankit):** Implement `BooleanType` / `BooleanTypeParser` extending `AbstractTypeParser` and register with `TypeRegistry` once submitted.
 - [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
-- [ ] **Linux x86-64 NASM + `ld` native binary execution check:** Install WSL Ubuntu + `nasm` + `binutils` (or push to run `.github/workflows/ci.yml` `linux-native-verification`) to execute the `8` currently skipped native tests (`4` in `CodeGeneratorTest`, `2` in `BackendHardeningAndSemanticsTest`, `1` in `DifferentialTestingHarnessTest`, `1` in `RandomizedArithmeticTest`).
-- [ ] **GitHub Actions CI verification:** Execute Windows and Linux workflow runs after an approved repository push.
+- [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
+- [ ] **Re-run GitHub Actions CI after `BUG-05` fix:** Push `dc7797c` + `cb493e4` (plus docs) so both `windows-verification` and `linux-native-verification` report `162/162` green on Linux and zero-skip CLI sample runs complete.
 - [ ] **Grammar & runtime expansion:** Add floating-point (`float`, `double`), control flow (`if`/`while`/`for`), classes, methods, and explicit cast parsing once approved.
 
 ---
 
 ## 4. Verified Test Results
 
-### Production Hardening, Differential Validation & Coverage (`krishna/compiler-integration`)
+### Production Hardening, Differential Validation, Linux Native CI & Coverage
 
-- **Command:** `mvn clean verify`
-- **Outcome:** `BUILD SUCCESS`
-- **Total Tests Discovered:** `161`
-- **Executed & Passing:** `153`, **Failures:** `0`, **Errors:** `0`, **Skipped:** `8`
-  - Skipped tests require Linux x86-64 `nasm` + `ld` via `NativeTestPreconditions.requireOrAssume` (honest JUnit `Assumptions` skip on Windows; strict assertion failure in Linux CI with `-Drkcc.native.required=true`):
-    - `CodeGeneratorTest` (`4`): `executesSampleProgramAndMatchesJava`, `executesArithmeticOverflowAndDivisionEdgeCases`, `executesDivisionByZeroWithErrorExit`, `executesBitwiseShiftsAndNestedExpression`
-    - `BackendHardeningAndSemanticsTest` (`2`): `generatesLongDivisionOverflowGuardAndSixBitShiftMasking` (skipped before native execution), `executesAllIntegralBoundaryValuesInNativeBinaryWhenToolchainPresent`
-    - `DifferentialTestingHarnessTest` (`1`): `verifiesNativeExecutableOutputMatchesJvmLineForLineWhenToolchainPresent`
-    - `RandomizedArithmeticTest` (`1`): `executesSeededRandomProgramsNativelyWhenLinuxToolchainAvailable`
-- **Measured JaCoCo Coverage (`79` classes):** `85.9%` instructions (`13,261 / 15,430`), `75.9%` branches (`1,383 / 1,822`)
+- **Local Windows 11 (`mvn clean verify`):** `BUILD SUCCESS` — `162` discovered, `154` executed & passing, `0` failures, `0` errors, `8` skipped via `NativeTestPreconditions` (requires Linux x86-64 `nasm` + `ld`).
+- **GitHub Actions CI Run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) (`055ee26`):**
+  - `Windows Maven Verification`: `success`
+  - `Linux x86-64 NASM Native Verification`: `161` run, `160` passed, `0` skipped, all `8` native ELF64 tests **passed** (`CodeGeneratorTest`, `BackendHardeningAndSemanticsTest`, `DifferentialTestingHarnessTest`, `RandomizedArithmeticTest`); `1` failure (`BUG-05`: `NativeExecutionServiceTest.convertsWindowsPathsForWslWithoutMutatingDirectLinuxPaths` — fixed in `dc7797c` + `cb493e4`, awaiting push re-run).
+- **Measured JaCoCo Coverage (`79` classes, Windows run):** `85.9%` instructions (`13,511 / 15,727`), `75.9%` branches (`1,446 / 1,904`)
 - **Detailed Reports:** See [COMPILER_TEST_REPORT.md](COMPILER_TEST_REPORT.md), [BUG_FIX_REPORT.md](BUG_FIX_REPORT.md), and [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
 
 ### Milestone 09A — Shared Foundation Baseline (Historical)
