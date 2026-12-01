@@ -9,5 +9,6 @@ These original sample programs demonstrate the integrated compiler subset (`byte
 | [03_bitwise_and_overflow.java](03_bitwise_and_overflow.java) | Java 32-bit signed overflow wraparound, bitwise `&`, `|`, `^`, `~`, shift `<<` | Compiles cleanly (`exit 0`) | Prints `max=2147483647`, `wrapped=-2147483648`, `mask=-20`, `shifted=-80` | [03_bitwise_and_overflow.asm](output/03_bitwise_and_overflow.asm) |
 | [04_invalid_semantic.java](04_invalid_semantic.java) | Undefined variable + `byte` constant narrowing overflow (`200`) | Fails (`exit 3`): `SEM001`, `SEM004` | No assembly emitted | *(none)* |
 | [05_invalid_syntax.java](05_invalid_syntax.java) | Missing right operand before `;` | Fails (`exit 3`): `SYN004` | No assembly emitted | *(none)* |
+| [06_runtime_div_zero.java](06_runtime_div_zero.java) | Valid compilation with runtime zero divisor (`numerator / divisor`) | Compiles cleanly (`exit 0`) | Traps to `__div_zero`, prints `ArithmeticException: / by zero` to stderr (`exit 1`) | [06_runtime_div_zero.asm](output/06_runtime_div_zero.asm) |
 
 > **Native Execution Note:** On this Windows 11 machine (`nasm` and `wsl` absent), assembly generation is verified, while native Linux ELF64 assembling/linking/execution remains blocked pending NASM + WSL/Linux.
