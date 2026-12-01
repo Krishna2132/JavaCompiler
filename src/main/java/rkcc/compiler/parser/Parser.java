@@ -213,13 +213,18 @@ public final class Parser {
         }
 
         private Expression parseUnary() {
-            if (tokens.check(TokenType.PLUS)
+            List<Token> operators = new ArrayList<>();
+            while (tokens.check(TokenType.PLUS)
                     || tokens.check(TokenType.MINUS)
                     || tokens.check(TokenType.BITWISE_COMPLEMENT)) {
-                Token operator = tokens.advance();
-                return new UnaryExpressionNode(operator, parseUnary(), operator.location());
+                operators.add(tokens.advance());
             }
-            return parsePrimary();
+            Expression expression = parsePrimary();
+            for (int i = operators.size() - 1; i >= 0; i--) {
+                Token operator = operators.get(i);
+                expression = new UnaryExpressionNode(operator, expression, operator.location());
+            }
+            return expression;
         }
 
         private Expression parsePrimary() {
