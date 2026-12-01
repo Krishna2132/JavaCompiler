@@ -155,12 +155,7 @@ public final class SemanticAnalyzer {
 
     private Eval characterLiteral(SemanticNode node, State state) {
         try {
-            String raw = node.literal();
-            if (raw == null || raw.length() < 3 || raw.charAt(0) != '\''
-                    || raw.charAt(raw.length() - 1) != '\'') {
-                throw new IllegalArgumentException("Invalid character literal: " + raw);
-            }
-            int value = parseCharacterBody(raw.substring(1, raw.length() - 1));
+            int value = rangeValidator.parseJavaCharacterLiteral(node.literal());
             return new Eval(IntegerType.CHAR, BigInteger.valueOf(value));
         } catch (IllegalArgumentException ex) {
             report(state, DiagnosticCode.TYP_INTEGER_OUT_OF_RANGE, ex.getMessage(), node);
@@ -168,64 +163,18 @@ public final class SemanticAnalyzer {
         }
     }
 
-    /** Decodes the text between the quotes of a Java char literal. */
-    private static int parseCharacterBody(String body) {
-        if (body.length() == 1) {
-            char c = body.charAt(0);
-            if (c == '\'' || c == '\\' || c == '\n' || c == '\r') {
-                throw new IllegalArgumentException("Invalid character literal: '" + body + "'");
-            }
-            return c;
-        }
-        if (body.charAt(0) != '\\') {
-            throw new IllegalArgumentException("Character literal must contain one character");
-        }
-        char e = body.charAt(1);
-        if (body.length() == 2) {
-            return switch (e) {
-                case 'n' -> 10;
-                case 'r' -> 13;
-                case 't' -> 9;
-                case 'b' -> 8;
-                case 'f' -> 12;
-                case 's' -> 32;
-                case '\'' -> 39;
-                case '"' -> 34;
-                case '\\' -> 92;
-                default -> {
-                    if (e >= '0' && e <= '7') yield e - '0';
-                    throw new IllegalArgumentException("Unsupported character escape: " + body);
-                }
-            };
-        }
-        if (e == 'u' && body.length() == 6) {
-            try {
-                return Integer.parseInt(body.substring(2), 16);
-            } catch (NumberFormatException ex) {
-                throw new IllegalArgumentException("Invalid unicode escape: " + body, ex);
-            }
-        }
-        if (e >= '0' && e <= '7') {
-            String digits = body.substring(1);
-            boolean ok = digits.length() <= 3 && digits.chars().allMatch(ch -> ch >= '0' && ch <= '7')
-                    && (digits.length() < 3 || digits.charAt(0) <= '3');
-            if (ok) return Integer.parseInt(digits, 8);
-        }
-        throw new IllegalArgumentException("Unsupported character escape: " + body);
-    }
-
     private Eval unary(SemanticNode node, State state) {
         // Java permits the decimal magnitude of MIN_VALUE only as the direct
         // operand of unary minus (JLS decimal literal special case).
         if ("-".equals(node.operator()) && node.child(0).kind() == SemanticNode.Kind.INTEGER_LITERAL) {
             String raw = node.child(0).literal();
-            if ("2147483648".equals(raw)) {
+            if (rangeValidator.isMinIntDecimalLiteral(raw)) {
                 Eval special = new Eval(IntegerType.INT, BigInteger.valueOf(Integer.MIN_VALUE));
                 annotate(node.child(0), special.type(), state);
                 annotate(node, special, state);
                 return special;
             }
-            if ("9223372036854775808L".equalsIgnoreCase(raw)) {
+            if (rangeValidator.isMinLongDecimalLiteral(raw)) {
                 Eval special = new Eval(IntegerType.LONG, BigInteger.valueOf(Long.MIN_VALUE));
                 annotate(node.child(0), special.type(), state);
                 annotate(node, special, state);
