@@ -15,13 +15,13 @@ import java.util.List;
 import java.util.Map;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import rkcc.compiler.ast.VariableDeclarationNode;
 import rkcc.compiler.codegen.AssemblyExecutionRequest;
 import rkcc.compiler.codegen.AssemblyExecutionResult;
 import rkcc.compiler.codegen.NativeExecutionService;
+import rkcc.compiler.codegen.NativeTestPreconditions;
 import rkcc.compiler.codegen.NativeToolchainDetector;
 import rkcc.compiler.codegen.ToolchainAvailability;
 import rkcc.compiler.semantic.Symbol;
@@ -143,7 +143,7 @@ class DifferentialTestingHarnessTest {
     @Test
     void verifiesNativeExecutableOutputMatchesJvmLineForLineWhenToolchainPresent(@TempDir Path tempDir)
             throws Exception {
-        Assumptions.assumeTrue(TOOLCHAIN.available(), "Linux x86-64 NASM toolchain unavailable on Windows host");
+        NativeTestPreconditions.requireOrAssume(TOOLCHAIN);
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         assertNotNull(javac, "JDK javac tool is required");
         NativeExecutionService nativeExec = new NativeExecutionService();

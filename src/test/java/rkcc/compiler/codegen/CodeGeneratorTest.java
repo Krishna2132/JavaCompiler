@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import rkcc.compiler.ast.AstNode;
@@ -154,7 +153,7 @@ class CodeGeneratorTest {
 
     @Test
     void executesSampleProgramAndMatchesJava(@TempDir Path tempDir) throws Exception {
-        Assumptions.assumeTrue(HAS_TOOLCHAIN, "NASM/ld Linux x86-64 toolchain not available");
+        NativeTestPreconditions.requireOrAssume(TOOLCHAIN);
 
         int a = 10;
         int b = 20;
@@ -174,7 +173,7 @@ class CodeGeneratorTest {
 
     @Test
     void executesArithmeticOverflowAndDivisionEdgeCases(@TempDir Path tempDir) throws Exception {
-        Assumptions.assumeTrue(HAS_TOOLCHAIN, "NASM/ld Linux x86-64 toolchain not available");
+        NativeTestPreconditions.requireOrAssume(TOOLCHAIN);
 
         int p = -17;
         int q = 5;
@@ -212,7 +211,7 @@ class CodeGeneratorTest {
 
     @Test
     void executesDivisionByZeroWithErrorExit(@TempDir Path tempDir) throws Exception {
-        Assumptions.assumeTrue(HAS_TOOLCHAIN, "NASM/ld Linux x86-64 toolchain not available");
+        NativeTestPreconditions.requireOrAssume(TOOLCHAIN);
 
         SemanticNode program = program(
                 decl("x", "int", integer("10")),
@@ -227,7 +226,7 @@ class CodeGeneratorTest {
 
     @Test
     void executesBitwiseShiftsAndNestedExpression(@TempDir Path tempDir) throws Exception {
-        Assumptions.assumeTrue(HAS_TOOLCHAIN, "NASM/ld Linux x86-64 toolchain not available");
+        NativeTestPreconditions.requireOrAssume(TOOLCHAIN);
 
         int a = -12;
         int b = 20;

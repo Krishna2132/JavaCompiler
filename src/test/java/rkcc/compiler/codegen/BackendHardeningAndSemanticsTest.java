@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import rkcc.compiler.integration.CompilationResult;
 import rkcc.compiler.integration.CompilerPipeline;
@@ -76,7 +75,7 @@ class BackendHardeningAndSemanticsTest {
         assertTrue(asm.contains("and ecx, 63"));
         assertTrue(asm.contains("and ecx, 31"));
 
-        Assumptions.assumeTrue(toolchain.available(), "Native Linux NASM toolchain unavailable on Windows host");
+        NativeTestPreconditions.requireOrAssume(toolchain);
         AssemblyExecutionResult run = new NativeExecutionService().execute(new AssemblyExecutionRequest("long_edge", asm));
         assertTrue(run.succeededZeroExit(), run.stderr());
         assertTrue(run.stdout().contains("lmin=-9223372036854775808\n"));
@@ -88,7 +87,7 @@ class BackendHardeningAndSemanticsTest {
 
     @Test
     void executesAllIntegralBoundaryValuesInNativeBinaryWhenToolchainPresent() {
-        Assumptions.assumeTrue(toolchain.available(), "Native Linux NASM toolchain unavailable on Windows host");
+        NativeTestPreconditions.requireOrAssume(toolchain);
 
         String source = """
                 byte bMin = -128;
