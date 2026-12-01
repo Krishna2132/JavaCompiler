@@ -1,6 +1,6 @@
 # Language Feature Matrix — RKCC JavaCompiler
 
-**Verified On Branch:** `krishna/floating-point`  
+**Verified On Branch:** `krishna/floating-point`
 **Status Legend:**
 - `IMPLEMENTED_AND_VERIFIED`: Implemented end-to-end and verified cleanly on current host and/or Linux CI.
 - `IMPLEMENTED_NATIVE_UNVERIFIED`: Implemented through Lexer, Parser, Semantic Analysis, JVM differential parity, and x86-64 NASM SSE/SSE2 generation; Linux ELF64 `gcc -lm` native binary execution awaits GitHub Actions Linux CI on `krishna/floating-point` (NASM/GCC/WSL absent on Windows host).
