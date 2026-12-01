@@ -41,9 +41,10 @@ public class MemoryAllocator {
             throw new AssemblyException("Variable already declared in current scope: " + name);
         }
 
-        String label = "v_" + name;
+        String sanitized = sanitizeNasmIdentifier(name);
+        String label = "v_" + sanitized;
         if (labelTypes.containsKey(label)) {
-            label = "v_" + name + "_" + (suffixCounter++);
+            label = "v_" + sanitized + "_" + (suffixCounter++);
         }
         currentScope.put(name, label);
         labelTypes.put(label, type);
@@ -85,6 +86,22 @@ public class MemoryAllocator {
 
     public IntegerType getTypeByLabel(String label) {
         return labelTypes.get(label);
+    }
+
+    private static String sanitizeNasmIdentifier(String name) {
+        StringBuilder sb = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char ch = name.charAt(i);
+            if ((ch >= 'a' && ch <= 'z')
+                    || (ch >= 'A' && ch <= 'Z')
+                    || (ch >= '0' && ch <= '9')
+                    || ch == '_') {
+                sb.append(ch);
+            } else {
+                sb.append("_u").append(Integer.toHexString(ch)).append('_');
+            }
+        }
+        return sb.toString();
     }
 
     public void emitBss(AssemblyEmitter emitter) {
