@@ -40,8 +40,73 @@ class NativeExecutionServiceTest {
                 "/mnt/c/Users/krish/Documents/prog.asm",
                 NativeToolchainDetector.toExecutionPath(sample, ToolchainMode.WSL_LINUX));
         assertEquals(
-                sample.toAbsolutePath().normalize().toString(),
+                sample.toString(),
                 NativeToolchainDetector.toExecutionPath(sample, ToolchainMode.DIRECT_LINUX));
+    }
+
+    @Test
+    void handlesCrossPlatformWindowsWslPosixAndInvalidPathEdgeCases() {
+        // Windows forward/backslash, uppercase/lowercase drives, spaces, and Unicode
+        assertEquals(
+                "/mnt/c/Users/Developer/program.asm",
+                NativeToolchainDetector.toExecutionPath("C:/Users/Developer/program.asm", ToolchainMode.WSL_LINUX));
+        assertEquals(
+                "/mnt/c/Users/Developer/program.asm",
+                NativeToolchainDetector.toExecutionPath("C:\\Users\\Developer\\program.asm", ToolchainMode.WSL_LINUX));
+        assertEquals(
+                "/mnt/d/Projects/compiler/program.asm",
+                NativeToolchainDetector.toExecutionPath("D:/Projects/compiler/program.asm", ToolchainMode.WSL_LINUX));
+        assertEquals(
+                "/mnt/c/dev/app.asm",
+                NativeToolchainDetector.toExecutionPath("c:\\dev\\app.asm", ToolchainMode.WSL_LINUX));
+        assertEquals(
+                "/mnt/d/src/app.asm",
+                NativeToolchainDetector.toExecutionPath("d:/src/app.asm", ToolchainMode.WSL_LINUX));
+        assertEquals(
+                "/mnt/c/",
+                NativeToolchainDetector.toWslPath("C:\\"));
+        assertEquals(
+                "/mnt/c/Users/Dev User/My Compiler/prog.asm",
+                NativeToolchainDetector.toWslPath("C:\\Users\\Dev User\\My Compiler\\prog.asm"));
+        assertEquals(
+                "/mnt/d/Projects/αβγ/über_prog.asm",
+                NativeToolchainDetector.toWslPath("D:\\Projects\\αβγ\\über_prog.asm"));
+
+        // Linux absolute and already-translated /mnt/c paths stay intact across hosts
+        assertEquals(
+                "/home/runner/work/prog.asm",
+                NativeToolchainDetector.toExecutionPath("/home/runner/work/prog.asm", ToolchainMode.DIRECT_LINUX));
+        assertEquals(
+                "/home/runner/work/prog.asm",
+                NativeToolchainDetector.toExecutionPath("/home/runner/work/prog.asm", ToolchainMode.WSL_LINUX));
+        assertEquals(
+                "/tmp/b/prog.asm",
+                NativeToolchainDetector.toExecutionPath("/tmp/a/../b/prog.asm", ToolchainMode.DIRECT_LINUX));
+        assertEquals(
+                "/mnt/c/Users/krish/prog.asm",
+                NativeToolchainDetector.toWslPath("/mnt/c/Users/krish/prog.asm"));
+
+        // Relative paths resolve purely lexically without prepending host CWD in String helper
+        assertEquals(
+                "examples/01_basic_arithmetic.asm",
+                NativeToolchainDetector.toExecutionPath("examples\\01_basic_arithmetic.asm", ToolchainMode.WSL_LINUX));
+        assertEquals(
+                "b/prog.asm",
+                NativeToolchainDetector.toWslPath("./a/../b/prog.asm"));
+        assertEquals(
+                "src/prog.asm",
+                NativeToolchainDetector.toExecutionPath("src/prog.asm", ToolchainMode.DIRECT_LINUX));
+
+        // Reject drive-relative paths, UNC paths, and null/blank/NUL inputs
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath("C:prog.asm"));
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath("D:dir\\prog.asm"));
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath("C:"));
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath("\\\\server\\share\\prog.asm"));
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath("//server/share/prog.asm"));
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath(""));
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath("   "));
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath(null));
+        assertThrows(IllegalArgumentException.class, () -> NativeToolchainDetector.toWslPath("C:\\bad\0name.asm"));
     }
 
     @Test
