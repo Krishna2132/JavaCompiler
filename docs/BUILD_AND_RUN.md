@@ -30,6 +30,9 @@ java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/0
 
 # Export structured JSON stage outputs (for debugging or RKCC Studio)
 java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/02_integral_types.java --json
+
+# Compile and natively assemble/link/execute via Linux/WSL toolchain (opt-in only)
+java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/01_basic_arithmetic.java --run
 ```
 
 ### Exit Codes

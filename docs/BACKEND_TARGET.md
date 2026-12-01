@@ -48,4 +48,4 @@ ld 01_basic_arithmetic.o -o 01_basic_arithmetic
 ./01_basic_arithmetic
 ```
 
-> **Verification Boundary:** Compiler-level assembly generation and instruction tests are verified (`5` passing codegen tests + integration tests + generated `.asm` outputs), whereas native assembling/linking/execution remain **blocked** on this host because `nasm` and `wsl` are unavailable (`4` tests in `CodeGeneratorTest` skipped via JUnit `Assumptions`).
+> **Verification Boundary:** Compiler-level assembly generation, deep-expression stack spilling, NASM-safe label sanitization, and instruction tests are verified across unit/integration tests and generated `.asm` outputs. Native assembling/linking/execution via [NativeExecutionService.java](../src/main/java/rkcc/compiler/codegen/NativeExecutionService.java) remains **blocked** on this host because `nasm` and `wsl` are unavailable (`8` native execution tests across `CodeGeneratorTest`, `BackendHardeningAndSemanticsTest`, `DifferentialTestingHarnessTest`, and `RandomizedArithmeticTest` skipped via JUnit `Assumptions`). See [NATIVE_EXECUTION_GUIDE.md](NATIVE_EXECUTION_GUIDE.md).
