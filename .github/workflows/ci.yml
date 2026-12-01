@@ -1,0 +1,82 @@
+name: RKCC JavaCompiler CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'krishna/**'
+      - 'jatin/**'
+      - 'janesh/**'
+      - 'riya/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  windows-verification:
+    name: Windows Maven Verification
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run Maven verify (platform-independent compiler & JVM differential tests)
+        run: mvn -B clean verify
+
+      - name: Upload Windows Surefire and JaCoCo reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-and-coverage-reports
+          path: |
+            target/surefire-reports/**
+            target/site/jacoco/**
+
+  linux-native-verification:
+    name: Linux x86-64 NASM Native Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Install NASM, GNU binutils, GCC, and GDB
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm binutils gcc gdb
+          nasm -v
+          ld --version
+
+      - name: Run Maven verify (including native ELF64 execution & differential tests)
+        run: mvn -B clean verify
+
+      - name: Execute sample programs natively via CompilerCli
+        run: |
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/01_basic_arithmetic.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/02_integral_types.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/03_bitwise_and_overflow.java --run
+
+      - name: Upload Linux Surefire and JaCoCo reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-native-test-and-coverage-reports
+          path: |
+            target/surefire-reports/**
+            target/site/jacoco/**
