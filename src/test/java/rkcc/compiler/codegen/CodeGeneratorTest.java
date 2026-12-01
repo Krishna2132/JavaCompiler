@@ -29,7 +29,8 @@ import rkcc.compiler.types.TypeDescriptor;
 class CodeGeneratorTest {
     private static final SemanticAnalyzer ANALYZER = new SemanticAnalyzer();
     private static final X86AssemblyGenerator GENERATOR = new X86AssemblyGenerator();
-    private static final Boolean HAS_TOOLCHAIN = detectLinuxToolchain();
+    private static final ToolchainAvailability TOOLCHAIN = new NativeToolchainDetector().detect();
+    private static final boolean HAS_TOOLCHAIN = TOOLCHAIN.available();
 
     @Test
     void generatesCompleteNasmForSampleAddition(@TempDir Path tempDir) throws IOException {
@@ -277,62 +278,30 @@ class CodeGeneratorTest {
     private static ProcessResult assembleLinkAndRunProcess(SemanticNode program, Path tempDir, String name)
             throws Exception {
         Path asmPath = tempDir.resolve(name + ".asm");
-        Path objPath = tempDir.resolve(name + ".o");
-        Path binPath = tempDir.resolve(name);
-        GENERATOR.generateToFile(program, ANALYZER.analyze(program, new DiagnosticCollector()), asmPath);
+        DiagnosticCollector diagnostics = new DiagnosticCollector();
+        SemanticAnalysisResult analysis = ANALYZER.analyze(program, diagnostics);
+        GENERATOR.generateToFile(program, analysis, asmPath);
 
-        boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
-        runTool(windows, List.of("nasm", "-f", "elf64", toToolPath(windows, asmPath), "-o", toToolPath(windows, objPath)));
-        runTool(windows, List.of("ld", toToolPath(windows, objPath), "-o", toToolPath(windows, binPath)));
-
-        ProcessBuilder exec = windows
-                ? new ProcessBuilder("wsl", "-e", toToolPath(true, binPath))
-                : new ProcessBuilder(binPath.toString());
-        Process proc = exec.start();
-        String stdout = new String(proc.getInputStream().readAllBytes());
-        String stderr = new String(proc.getErrorStream().readAllBytes());
-        int exitCode = proc.waitFor();
-        return new ProcessResult(exitCode, stdout, stderr);
-    }
-
-    private static void runTool(boolean useWsl, List<String> cmd) throws Exception {
-        List<String> fullCmd = useWsl ? prependWsl(cmd) : cmd;
-        Process proc = new ProcessBuilder(fullCmd).redirectErrorStream(true).start();
-        String out = new String(proc.getInputStream().readAllBytes());
-        int code = proc.waitFor();
-        assertEquals(0, code, "Command failed: " + fullCmd + "\n" + out);
-    }
-
-    private static List<String> prependWsl(List<String> cmd) {
-        String[] result = new String[cmd.size() + 2];
-        result[0] = "wsl";
-        result[1] = "-e";
-        for (int i = 0; i < cmd.size(); i++) {
-            result[i + 2] = cmd.get(i);
-        }
-        return List.of(result);
-    }
-
-    private static String toToolPath(boolean useWsl, Path path) {
-        if (!useWsl) {
-            return path.toAbsolutePath().toString();
-        }
-        String abs = path.toAbsolutePath().toString().replace('\\', '/');
-        char drive = Character.toLowerCase(abs.charAt(0));
-        return "/mnt/" + drive + abs.substring(2);
-    }
-
-    private static boolean detectLinuxToolchain() {
-        try {
-            boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
-            List<String> cmd = windows
-                    ? List.of("wsl", "-e", "sh", "-c", "command -v nasm && command -v ld")
-                    : List.of("sh", "-c", "command -v nasm && command -v ld");
-            Process proc = new ProcessBuilder(cmd).start();
-            return proc.waitFor() == 0;
-        } catch (Exception e) {
-            return false;
-        }
+        NativeExecutionService service = new NativeExecutionService(
+                TOOLCHAIN,
+                (command, workingDir, timeout) -> {
+                    Process proc = new ProcessBuilder(command).directory(workingDir.toFile()).start();
+                    String stdout = new String(proc.getInputStream().readAllBytes());
+                    String stderr = new String(proc.getErrorStream().readAllBytes());
+                    int exitCode = proc.waitFor();
+                    return new ProcessExecutionResult(
+                            exitCode,
+                            stdout,
+                            stderr,
+                            java.time.Duration.ofMillis(1),
+                            false,
+                            command);
+                });
+        AssemblyExecutionResult result = service.execute(new AssemblyExecutionRequest(name, Files.readString(asmPath)));
+        assertTrue(result.assembled(), () -> "NASM failed: " + result.assembleResult());
+        assertTrue(result.linked(), () -> "ld failed: " + result.linkResult());
+        assertTrue(result.executed(), "Execution did not finish");
+        return new ProcessResult(result.exitCode(), result.stdout(), result.stderr());
     }
 
     private record ProcessResult(int exitCode, String stdout, String stderr) {}
