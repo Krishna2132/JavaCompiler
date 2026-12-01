@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import rkcc.compiler.ast.AssignmentNode;
+import rkcc.compiler.ast.AstNode;
 import rkcc.compiler.ast.BinaryExpressionNode;
+import rkcc.compiler.ast.CharacterLiteralNode;
 import rkcc.compiler.ast.CompilationUnit;
 import rkcc.compiler.ast.Expression;
 import rkcc.compiler.ast.IntegerLiteralNode;
@@ -12,6 +14,8 @@ import rkcc.compiler.ast.Statement;
 import rkcc.compiler.ast.UnaryExpressionNode;
 import rkcc.compiler.ast.VariableDeclarationNode;
 import rkcc.compiler.ast.VariableReferenceNode;
+import rkcc.compiler.core.AbstractTypeParser;
+import rkcc.compiler.core.TypeRegistry;
 import rkcc.compiler.diagnostics.CompilerException;
 import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.DiagnosticCode;
@@ -20,15 +24,44 @@ import rkcc.compiler.diagnostics.SourceLocation;
 import rkcc.compiler.lexer.Token;
 import rkcc.compiler.lexer.TokenStream;
 import rkcc.compiler.lexer.TokenType;
+import rkcc.compiler.types.TypeDescriptor;
 
 /**
- * Recursive-descent parser for integer declarations, assignments, and expressions.
+ * Recursive-descent parser for integral variable declarations, assignments, and expressions.
  *
- * <p>The parser consumes an existing {@link TokenStream}, reports source syntax
- * errors to the supplied {@link DiagnosticCollector}, and throws
- * {@link CompilerException} on the first invalid construct.</p>
+ * <p>Uses {@link TypeRegistry} and registered {@link AbstractTypeParser} implementations
+ * to recognize supported declaration types while preserving full backward compatibility
+ * with the default integral-language subset.</p>
  */
 public final class Parser {
+
+    private final TypeRegistry typeRegistry;
+
+    /**
+     * Creates a parser configured with the default {@link IntegralTypeParser} registered
+     * in a fresh {@link TypeRegistry}.
+     */
+    public Parser() {
+        this(defaultIntegralRegistry());
+    }
+
+    /**
+     * Creates a parser backed by the supplied {@link TypeRegistry}.
+     *
+     * @param typeRegistry non-null type registry providing declaration type parsers
+     */
+    public Parser(TypeRegistry typeRegistry) {
+        if (typeRegistry == null) {
+            throw new IllegalArgumentException("typeRegistry must not be null");
+        }
+        this.typeRegistry = typeRegistry;
+    }
+
+    private static TypeRegistry defaultIntegralRegistry() {
+        TypeRegistry registry = new TypeRegistry();
+        registry.register(new IntegralTypeParser());
+        return registry;
+    }
 
     /**
      * Parses statements through EOF.
@@ -46,16 +79,24 @@ public final class Parser {
         if (diagnostics == null) {
             throw new IllegalArgumentException("diagnostics must not be null");
         }
-        return new ParseSession(tokens, diagnostics).parseCompilationUnit();
+        return new ParseSession(tokens, diagnostics, typeRegistry).parseCompilationUnit();
     }
+
+    private static final int MAX_EXPRESSION_DEPTH = 512;
 
     private static final class ParseSession {
         private final TokenStream tokens;
         private final DiagnosticCollector diagnostics;
+        private final TypeRegistry typeRegistry;
+        private int expressionDepth = 0;
 
-        private ParseSession(TokenStream tokens, DiagnosticCollector diagnostics) {
+        private ParseSession(
+                TokenStream tokens,
+                DiagnosticCollector diagnostics,
+                TypeRegistry typeRegistry) {
             this.tokens = tokens;
             this.diagnostics = diagnostics;
+            this.typeRegistry = typeRegistry;
         }
 
         private CompilationUnit parseCompilationUnit() {
@@ -71,21 +112,29 @@ public final class Parser {
         }
 
         private Statement parseStatement() {
-            if (tokens.check(TokenType.INT)) {
-                return parseVariableDeclaration();
+            Optional<AbstractTypeParser<?>> typeParser = typeRegistry.resolve(tokens.peek());
+            if (typeParser.isPresent() && typeParser.get().supports(tokens)) {
+                return parseVariableDeclaration(typeParser.get());
             }
             if (tokens.check(TokenType.IDENTIFIER) && tokens.peek(1).is(TokenType.ASSIGN)) {
                 return parseAssignment();
             }
             throw syntaxError(
                     DiagnosticCode.SYN_UNEXPECTED_TOKEN,
-                    "Expected an 'int' declaration or an assignment, but found " + describe(tokens.peek()),
+                    "Expected a supported type declaration or an assignment, but found "
+                            + describe(tokens.peek()),
                     tokens.peek().location());
         }
 
-        private VariableDeclarationNode parseVariableDeclaration() {
-            Token typeToken = tokens.advance();
-            Token name = expect(TokenType.IDENTIFIER, "Expected a variable name after 'int'");
+        private VariableDeclarationNode parseVariableDeclaration(AbstractTypeParser<?> typeParser) {
+            Token typeToken = tokens.peek();
+            AstNode parsedType = typeParser.parse(tokens);
+            String typeName = parsedType.typeDescriptor()
+                    .map(TypeDescriptor::typeName)
+                    .orElse(typeToken.lexeme());
+            SourceLocation typeLocation = parsedType.location().orElse(typeToken.location());
+
+            Token name = expect(TokenType.IDENTIFIER, "Expected a variable name after '" + typeName + "'");
             var initializer = tokens.match(TokenType.ASSIGN)
                     ? Optional.of(parseExpression())
                     : Optional.<Expression>empty();
@@ -93,7 +142,7 @@ public final class Parser {
                     TokenType.SEMICOLON,
                     DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
                     "Expected ';' after variable declaration");
-            return new VariableDeclarationNode("int", name.lexeme(), initializer, typeToken.location());
+            return new VariableDeclarationNode(typeName, name.lexeme(), initializer, typeLocation);
         }
 
         private AssignmentNode parseAssignment() {
@@ -167,13 +216,25 @@ public final class Parser {
         }
 
         private Expression parseUnary() {
-            if (tokens.check(TokenType.PLUS)
+            List<Token> operators = new ArrayList<>();
+            while (tokens.check(TokenType.PLUS)
                     || tokens.check(TokenType.MINUS)
                     || tokens.check(TokenType.BITWISE_COMPLEMENT)) {
-                Token operator = tokens.advance();
-                return new UnaryExpressionNode(operator, parseUnary(), operator.location());
+                Token op = tokens.advance();
+                if (operators.size() >= MAX_EXPRESSION_DEPTH) {
+                    throw syntaxError(
+                            DiagnosticCode.SYN_INVALID_EXPRESSION,
+                            "Expression nesting exceeds maximum supported depth of " + MAX_EXPRESSION_DEPTH,
+                            op.location());
+                }
+                operators.add(op);
             }
-            return parsePrimary();
+            Expression expression = parsePrimary();
+            for (int i = operators.size() - 1; i >= 0; i--) {
+                Token operator = operators.get(i);
+                expression = new UnaryExpressionNode(operator, expression, operator.location());
+            }
+            return expression;
         }
 
         private Expression parsePrimary() {
@@ -181,19 +242,34 @@ public final class Parser {
                 Token literal = tokens.advance();
                 return new IntegerLiteralNode(literal.lexeme(), literal.location());
             }
+            if (tokens.check(TokenType.CHARACTER_LITERAL)) {
+                Token literal = tokens.advance();
+                return new CharacterLiteralNode(literal.lexeme(), literal.location());
+            }
             if (tokens.check(TokenType.IDENTIFIER)) {
                 Token identifier = tokens.advance();
                 return new VariableReferenceNode(identifier.lexeme(), identifier.location());
             }
             if (tokens.match(TokenType.LEFT_PAREN)) {
                 Token leftParen = tokens.previous();
-                Expression expression = parseExpression();
-                expect(
-                        TokenType.RIGHT_PAREN,
-                        DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
-                        "Expected ')' to close the parenthesized expression opened at "
-                                + leftParen.location().formatCompact());
-                return expression;
+                expressionDepth++;
+                if (expressionDepth > MAX_EXPRESSION_DEPTH) {
+                    throw syntaxError(
+                            DiagnosticCode.SYN_INVALID_EXPRESSION,
+                            "Expression nesting exceeds maximum supported depth of " + MAX_EXPRESSION_DEPTH,
+                            leftParen.location());
+                }
+                try {
+                    Expression expression = parseExpression();
+                    expect(
+                            TokenType.RIGHT_PAREN,
+                            DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
+                            "Expected ')' to close the parenthesized expression opened at "
+                                    + leftParen.location().formatCompact());
+                    return expression;
+                } finally {
+                    expressionDepth--;
+                }
             }
 
             Token actual = tokens.peek();

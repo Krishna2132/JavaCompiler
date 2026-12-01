@@ -1,8 +1,11 @@
 # Maven build output
 target/
 
-# Compiled Java class files
+# Compiled Java class files and native object artifacts
 *.class
+*.o
+*.obj
+*.exec
 
 # Log files
 *.log

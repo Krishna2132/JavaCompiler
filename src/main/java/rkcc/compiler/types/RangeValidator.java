@@ -81,6 +81,108 @@ public final class RangeValidator {
         return new ParsedIntegerLiteral(value, type, nonDecimal);
     }
 
+    /**
+     * Checks whether {@code raw} is the special decimal magnitude {@code 2147483648}
+     * permitted directly under unary minus, including valid Java digit underscores.
+     */
+    public boolean isMinIntDecimalLiteral(String raw) {
+        return isSpecialMinDecimalMagnitude(raw, "2147483648", false);
+    }
+
+    /**
+     * Checks whether {@code raw} is the special decimal magnitude {@code 9223372036854775808L}
+     * (or {@code l}) permitted directly under unary minus, including valid Java digit underscores.
+     */
+    public boolean isMinLongDecimalLiteral(String raw) {
+        return isSpecialMinDecimalMagnitude(raw, "9223372036854775808", true);
+    }
+
+    /**
+     * Decodes a Java character literal such as {@code 'A'}, {@code '\n'}, {@code '\377'},
+     * or {@code '\u0041'} (including multiple {@code u} markers per JLS 3.3) into its
+     * unsigned 16-bit code unit {@code [0, 65535]}.
+     */
+    public int parseJavaCharacterLiteral(String raw) {
+        if (raw == null || raw.length() < 3 || raw.charAt(0) != '\'' || raw.charAt(raw.length() - 1) != '\'') {
+            throw new IllegalArgumentException("Invalid character literal: " + raw);
+        }
+        String body = raw.substring(1, raw.length() - 1);
+        if (body.length() == 1) {
+            char c = body.charAt(0);
+            if (c == '\'' || c == '\\' || c == '\n' || c == '\r') {
+                throw new IllegalArgumentException("Invalid character literal: '" + body + "'");
+            }
+            return c;
+        }
+        if (body.isEmpty() || body.charAt(0) != '\\') {
+            throw new IllegalArgumentException("Character literal must contain one character");
+        }
+        char e = body.charAt(1);
+        if (body.length() == 2) {
+            return switch (e) {
+                case 'n' -> 10;
+                case 'r' -> 13;
+                case 't' -> 9;
+                case 'b' -> 8;
+                case 'f' -> 12;
+                case 's' -> 32;
+                case '\'' -> 39;
+                case '"' -> 34;
+                case '\\' -> 92;
+                default -> {
+                    if (e >= '0' && e <= '7') {
+                        yield e - '0';
+                    }
+                    throw new IllegalArgumentException("Unsupported character escape: " + body);
+                }
+            };
+        }
+        if (e == 'u') {
+            int idx = 1;
+            while (idx < body.length() && body.charAt(idx) == 'u') {
+                idx++;
+            }
+            if (body.length() - idx == 4) {
+                try {
+                    return Integer.parseInt(body.substring(idx), 16);
+                } catch (NumberFormatException ex) {
+                    throw new IllegalArgumentException("Invalid unicode escape: " + body, ex);
+                }
+            }
+            throw new IllegalArgumentException("Invalid unicode escape: " + body);
+        }
+        if (e >= '0' && e <= '7') {
+            String digits = body.substring(1);
+            boolean ok = digits.length() <= 3
+                    && digits.chars().allMatch(ch -> ch >= '0' && ch <= '7')
+                    && (digits.length() < 3 || digits.charAt(0) <= '3');
+            if (ok) {
+                return Integer.parseInt(digits, 8);
+            }
+        }
+        throw new IllegalArgumentException("Unsupported character escape: " + body);
+    }
+
+    private static boolean isSpecialMinDecimalMagnitude(String raw, String expectedDigits, boolean requireLongSuffix) {
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        boolean hasLongSuffix = raw.endsWith("l") || raw.endsWith("L");
+        if (requireLongSuffix != hasLongSuffix) {
+            return false;
+        }
+        String body = hasLongSuffix ? raw.substring(0, raw.length() - 1) : raw;
+        if (body.isEmpty() || !Character.isDigit(body.charAt(0))) {
+            return false;
+        }
+        try {
+            validateUnderscores(body, 10);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+        return expectedDigits.equals(body.replace("_", ""));
+    }
+
     private static void validateUnderscores(String text, int radix) {
         for (int i = 0; i < text.length(); i++) {
             if (text.charAt(i) != '_') continue;

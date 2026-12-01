@@ -122,7 +122,7 @@ public class InstructionGenerator {
         String reg = registers.allocate();
         int code = constantFromTypedAst(node)
                 .map(BigInteger::intValue)
-                .orElseGet(() -> decodeCharLiteral(node.literal()));
+                .orElseGet(() -> rangeValidator.parseJavaCharacterLiteral(node.literal()));
         emitter.emit("mov", RegisterAllocator.reg32(reg), Integer.toString(code));
         return reg;
     }
@@ -144,12 +144,12 @@ public class InstructionGenerator {
         // Java allows -2147483648 and -9223372036854775808L only directly under unary minus.
         if ("-".equals(node.operator()) && node.child(0).kind() == SemanticNode.Kind.INTEGER_LITERAL) {
             String raw = node.child(0).literal();
-            if ("2147483648".equals(raw)) {
+            if (rangeValidator.isMinIntDecimalLiteral(raw)) {
                 String reg = registers.allocate();
                 emitter.emit("mov", RegisterAllocator.reg32(reg), "-2147483648");
                 return reg;
             }
-            if ("9223372036854775808L".equalsIgnoreCase(raw)) {
+            if (rangeValidator.isMinLongDecimalLiteral(raw)) {
                 String reg = registers.allocate();
                 emitter.emit("mov", RegisterAllocator.reg64(reg), "0x8000000000000000");
                 return reg;
@@ -177,7 +177,18 @@ public class InstructionGenerator {
         SemanticNode leftNode = node.child(0);
         SemanticNode rightNode = node.child(1);
         String leftReg = generateExpression(leftNode);
-        String rightReg = generateExpression(rightNode);
+        String rightReg;
+        if (registers.availableCount() <= 2) {
+            // Spill left operand to the stack when scratch registers run low so
+            // arbitrarily deep right-nested expressions never exhaust SCRATCH_POOL.
+            emitter.emit("push", RegisterAllocator.reg64(leftReg));
+            registers.free(leftReg);
+            rightReg = generateExpression(rightNode);
+            leftReg = registers.allocate();
+            emitter.emit("pop", RegisterAllocator.reg64(leftReg));
+        } else {
+            rightReg = generateExpression(rightNode);
+        }
 
         IntegerType leftType = resolveType(leftNode);
         IntegerType rightType = resolveType(rightNode);
@@ -284,33 +295,5 @@ public class InstructionGenerator {
 
     private static SourceLocation locationOf(SemanticNode node) {
         return node.sourceNode() == null ? null : node.sourceNode().location().orElse(null);
-    }
-
-    private static int decodeCharLiteral(String raw) {
-        if (raw == null || raw.length() < 3 || raw.charAt(0) != '\'' || raw.charAt(raw.length() - 1) != '\'') {
-            throw new AssemblyException("Invalid character literal: " + raw);
-        }
-        String body = raw.substring(1, raw.length() - 1);
-        if (body.length() == 1) {
-            return body.charAt(0);
-        }
-        if (body.charAt(0) == '\\' && body.length() == 2) {
-            return switch (body.charAt(1)) {
-                case 'n' -> 10;
-                case 'r' -> 13;
-                case 't' -> 9;
-                case 'b' -> 8;
-                case 'f' -> 12;
-                case 's' -> 32;
-                case '\'' -> 39;
-                case '"' -> 34;
-                case '\\' -> 92;
-                default -> Integer.parseInt(body.substring(1), 8);
-            };
-        }
-        if (body.startsWith("\\u") && body.length() == 6) {
-            return Integer.parseInt(body.substring(2), 16);
-        }
-        return Integer.parseInt(body.substring(1), 8);
     }
 }

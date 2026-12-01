@@ -1,0 +1,201 @@
+package rkcc.compiler.integration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.math.BigInteger;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import rkcc.compiler.ast.AstNode;
+import rkcc.compiler.ast.VariableDeclarationNode;
+import rkcc.compiler.codegen.X86AssemblyGenerator;
+import rkcc.compiler.core.AbstractTypeParser;
+import rkcc.compiler.core.AssemblyGenerationContext;
+import rkcc.compiler.diagnostics.DiagnosticCode;
+import rkcc.compiler.lexer.TokenType;
+import rkcc.compiler.parser.IntegralTypeParser;
+import rkcc.compiler.semantic.SemanticAnalysisResult;
+import rkcc.compiler.types.IntegerType;
+
+/**
+ * End-to-end integration tests executing the real production compiler pipeline:
+ * {@code Lexer -> TokenStream -> Parser (TypeRegistry) -> AstSemanticAdapter -> SemanticAnalyzer -> X86AssemblyGenerator}.
+ */
+class CompilerPipelineIntegrationTest {
+
+    private final CompilerPipeline pipeline = new CompilerPipeline();
+    private final CompilerStageJsonExporter jsonExporter = new CompilerStageJsonExporter();
+
+    @Test
+    void compilesArithmeticProgramEndToEndThroughAllRealStages() {
+        String source = """
+                int a = 10;
+                int b = 20;
+                int c = (a + b) * 3 - 5;
+                """;
+
+        CompilationResult result = pipeline.compile("arithmetic.java", source);
+
+        assertTrue(result.success(), result.formatDiagnostics(source));
+        assertTrue(result.failedStage().isEmpty());
+        assertFalse(result.tokens().isEmpty());
+        assertEquals(TokenType.EOF, result.tokens().get(result.tokens().size() - 1).type());
+        assertTrue(result.ast().isPresent());
+        assertEquals(3, result.ast().get().statements().size());
+        assertTrue(result.formattedAst().orElseThrow().contains("BinaryExpression: *"));
+
+        SemanticAnalysisResult semantic = result.semanticResult().orElseThrow();
+        assertEquals(IntegerType.INT, semantic.visibleSymbols().get("a").type());
+        assertEquals(IntegerType.INT, semantic.visibleSymbols().get("b").type());
+        assertEquals(IntegerType.INT, semantic.visibleSymbols().get("c").type());
+
+        String asm = result.assembly().orElseThrow();
+        assertTrue(asm.contains("default rel"));
+        assertTrue(asm.contains("global _start"));
+        assertTrue(asm.contains("v_a: resd 1"));
+        assertTrue(asm.contains("v_b: resd 1"));
+        assertTrue(asm.contains("v_c: resd 1"));
+        assertTrue(asm.contains("imul "));
+        assertTrue(asm.contains("sub "));
+        assertTrue(asm.contains("mov rax, 60"));
+    }
+
+    @Test
+    void supportsAllFiveJavaIntegralTypesIncludingUnsignedCharAndDelegation() {
+        String source = """
+                byte b = 127;
+                short s = 32000;
+                char ch = 'A';
+                int i = ch + b;
+                long l = 100000L + i;
+                """;
+
+        CompilationResult result = pipeline.compile("integrals.java", source);
+
+        assertTrue(result.success(), result.formatDiagnostics(source));
+        SemanticAnalysisResult semantic = result.semanticResult().orElseThrow();
+        assertEquals(IntegerType.BYTE, semantic.visibleSymbols().get("b").type());
+        assertEquals(IntegerType.SHORT, semantic.visibleSymbols().get("s").type());
+        assertEquals(IntegerType.CHAR, semantic.visibleSymbols().get("ch").type());
+        assertFalse(semantic.visibleSymbols().get("ch").type().isSigned());
+        assertEquals(IntegerType.INT, semantic.visibleSymbols().get("i").type());
+        assertEquals(IntegerType.LONG, semantic.visibleSymbols().get("l").type());
+
+        String asm = result.assembly().orElseThrow();
+        assertTrue(asm.contains("v_b: resb 1"));
+        assertTrue(asm.contains("v_s: resw 1"));
+        assertTrue(asm.contains("v_ch: resw 1"));
+        assertTrue(asm.contains("v_i: resd 1"));
+        assertTrue(asm.contains("v_l: resq 1"));
+        assertTrue(asm.contains("movzx "));
+
+        // Verify TypeRegistry + AbstractTypeParser -> X86AssemblyGenerator SPI delegation
+        AbstractTypeParser<?> registered = pipeline.getTypeRegistry().resolve("char").orElseThrow();
+        assertTrue(registered instanceof IntegralTypeParser);
+        @SuppressWarnings("unchecked")
+        AbstractTypeParser<AstNode> integralParser = (AbstractTypeParser<AstNode>) registered;
+        String spiAsm = integralParser.generateAssembly(
+                result.ast().get().statements().get(2),
+                new AssemblyGenerationContext(X86AssemblyGenerator.TARGET_NAME, ".text", Map.of()));
+        assertTrue(spiAsm.contains("section .text"));
+    }
+
+    @Test
+    void verifiesJavaIntegerSemanticsWraparoundExtremesAndDivByZeroWarning() {
+        String source = """
+                int max = 2147483647;
+                int min = -2147483648;
+                int wrapped = 2147483647 + 1;
+                long lmin = -9223372036854775808L;
+                int div = 10 / 0;
+                """;
+
+        CompilationResult result = pipeline.compile("semantics.java", source);
+
+        assertTrue(result.success(), result.formatDiagnostics(source));
+        assertTrue(result.hasWarnings());
+        assertFalse(result.hasErrors());
+        assertEquals(DiagnosticCode.SEM_CONSTANT_DIVISION_BY_ZERO, result.diagnostics().get(0).code());
+
+        var unit = result.ast().orElseThrow();
+        var wrappedInit = ((VariableDeclarationNode) unit.statements().get(2)).initializer().orElseThrow();
+        assertEquals(
+                Optional.of(BigInteger.valueOf(Integer.MIN_VALUE)),
+                result.semanticResult().orElseThrow().typedAst().constantOf(wrappedInit));
+        assertTrue(result.assembly().orElseThrow().contains("jz __div_zero"));
+    }
+
+    @Test
+    void rejectsLexicalSyntaxSemanticAndTargetErrorsWithoutGeneratingAssembly() {
+        // Lexical error
+        CompilationResult lexFail = pipeline.compile("lex_err.java", "int a = 10 @ 20;");
+        assertFalse(lexFail.success());
+        assertEquals(CompilationStage.LEXICAL_ANALYSIS, lexFail.failedStage().orElseThrow());
+        assertEquals(DiagnosticCode.LEX_UNEXPECTED_CHARACTER, lexFail.diagnostics().get(0).code());
+        assertTrue(lexFail.assembly().isEmpty());
+
+        // Syntax error
+        CompilationResult synFail = pipeline.compile("syn_err.java", "int a = 10 +;");
+        assertFalse(synFail.success());
+        assertEquals(CompilationStage.SYNTAX_ANALYSIS, synFail.failedStage().orElseThrow());
+        assertEquals(DiagnosticCode.SYN_INVALID_EXPRESSION, synFail.diagnostics().get(0).code());
+        assertTrue(synFail.assembly().isEmpty());
+
+        // Undefined variable
+        CompilationResult undefFail = pipeline.compile("undef.java", "int a = missing + 1;");
+        assertFalse(undefFail.success());
+        assertEquals(CompilationStage.SEMANTIC_ANALYSIS, undefFail.failedStage().orElseThrow());
+        assertEquals(DiagnosticCode.SEM_UNDEFINED_VARIABLE, undefFail.diagnostics().get(0).code());
+        assertTrue(undefFail.assembly().isEmpty());
+
+        // Duplicate variable
+        CompilationResult dupFail = pipeline.compile("dup.java", "int a = 1;\nint a = 2;");
+        assertFalse(dupFail.success());
+        assertEquals(DiagnosticCode.SEM_DUPLICATE_DECLARATION, dupFail.diagnostics().get(0).code());
+        assertTrue(dupFail.assembly().isEmpty());
+
+        // Narrowing overflow / non-constant conversion
+        CompilationResult narrowFail = pipeline.compile("narrow.java", "byte b = 128;");
+        assertFalse(narrowFail.success());
+        assertEquals(DiagnosticCode.TYP_INVALID_CONVERSION, narrowFail.diagnostics().get(0).code());
+        assertTrue(narrowFail.assembly().isEmpty());
+
+        // Uninitialized read
+        CompilationResult uninitFail = pipeline.compile("uninit.java", "int x;\nint y = x;");
+        assertFalse(uninitFail.success());
+        assertEquals(DiagnosticCode.SEM_UNINITIALIZED_VARIABLE, uninitFail.diagnostics().get(0).code());
+        assertTrue(uninitFail.assembly().isEmpty());
+
+        // Out-of-range decimal literal without unary minus
+        CompilationResult rangeFail = pipeline.compile("range.java", "int x = 2147483648;");
+        assertFalse(rangeFail.success());
+        assertEquals(DiagnosticCode.TYP_INTEGER_OUT_OF_RANGE, rangeFail.diagnostics().get(0).code());
+        assertTrue(rangeFail.assembly().isEmpty());
+
+        // Unsupported backend target
+        CompilationResult targetFail = pipeline.compile(
+                new CompilationRequest("target.java", "int a = 1;", true, "arm64-linux"));
+        assertFalse(targetFail.success());
+        assertEquals(CompilationStage.CODE_GENERATION, targetFail.failedStage().orElseThrow());
+        assertEquals(DiagnosticCode.GEN_UNSUPPORTED_TARGET, targetFail.diagnostics().get(0).code());
+        assertTrue(targetFail.assembly().isEmpty());
+    }
+
+    @Test
+    void exportsStructuredJsonStageSnapshotForVisualization() {
+        CompilationResult result = pipeline.compile("vis.java", "int x = 10 + 20;");
+        String json = jsonExporter.toJson(result);
+
+        assertTrue(json.contains("\"success\": true"));
+        assertTrue(json.contains("\"sourceName\": \"vis.java\""));
+        assertTrue(json.contains("\"tokens\": ["));
+        assertTrue(json.contains("\"ast\": {"));
+        assertTrue(json.contains("\"symbols\": ["));
+        assertTrue(json.contains("\"name\": \"x\""));
+        assertTrue(json.contains("\"type\": \"int\""));
+        assertTrue(json.contains("\"constantValue\": \"30\""));
+        assertTrue(json.contains("\"assembly\": \"default rel\\n"));
+    }
+}

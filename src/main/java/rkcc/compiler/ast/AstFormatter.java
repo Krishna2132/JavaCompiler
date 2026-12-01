@@ -50,6 +50,8 @@ public final class AstFormatter {
             appendNode(unary.operand(), depth + 1, output);
         } else if (node instanceof IntegerLiteralNode literal) {
             appendLine(output, depth, "IntegerLiteral: " + literal.lexeme());
+        } else if (node instanceof CharacterLiteralNode character) {
+            appendLine(output, depth, "CharacterLiteral: " + character.lexeme());
         } else if (node instanceof VariableReferenceNode reference) {
             appendLine(output, depth, "VariableReference: " + reference.name());
         } else {

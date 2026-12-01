@@ -1,0 +1,104 @@
+name: RKCC JavaCompiler CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'krishna/**'
+      - 'jatin/**'
+      - 'janesh/**'
+      - 'riya/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  windows-verification:
+    name: Windows Maven Verification
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run Maven verify (platform-independent compiler & JVM differential tests)
+        run: mvn -B clean verify
+
+      - name: Upload Windows Surefire and JaCoCo reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-and-coverage-reports
+          path: |
+            target/surefire-reports/**
+            target/site/jacoco/**
+
+  linux-native-verification:
+    name: Linux x86-64 NASM Native Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RKCC_NATIVE_REQUIRED: "true"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Install NASM and GNU binutils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm binutils
+          nasm -v
+          ld --version
+
+      - name: Run Maven verify (strict native ELF64 execution & differential tests)
+        run: mvn -B clean verify -Drkcc.native.required=true
+
+      - name: Ensure zero skipped tests in Linux native verification
+        run: |
+          python3 -c '
+          import glob, sys, xml.etree.ElementTree as ET
+          total_tests = 0
+          total_skipped = 0
+          for f in sorted(glob.glob("target/surefire-reports/TEST-*.xml")):
+              root = ET.parse(f).getroot()
+              t = int(root.attrib["tests"])
+              s = int(root.attrib["skipped"])
+              total_tests += t
+              total_skipped += s
+              if s > 0:
+                  print(f"UNEXPECTED SKIP in {f}: {s}")
+          print(f"Linux Surefire total={total_tests}, skipped={total_skipped}")
+          sys.exit(1 if total_skipped > 0 else 0)
+          '
+
+      - name: Execute sample programs natively via CompilerCli
+        run: |
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/01_basic_arithmetic.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/02_integral_types.java --run
+          java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/03_bitwise_and_overflow.java --run
+
+      - name: Upload Linux Surefire and JaCoCo reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-native-test-and-coverage-reports
+          path: |
+            target/surefire-reports/**
+            target/site/jacoco/**

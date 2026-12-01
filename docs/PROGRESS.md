@@ -37,63 +37,63 @@
 
 ---
 
-## 3. Pending Production Modules & Milestones
+## 3. Team Module Integration & Milestone Status
 
-- **Milestone 09B — Actual Team Module Integration:** **Pending** (awaits independent team module deliverables).
+- **Milestone 09B — Actual Team Module Integration & End-to-End Pipeline:** **Completed** on `krishna/compiler-integration`.
 
-| Pending Production Module | Assigned Owner | Status |
+| Production Module | Assigned Owner | Status |
 | --- | --- | --- |
-| Parser and AST implementation | Jatin (`rkcc.compiler.parser`, `rkcc.compiler.ast`) | Pending |
-| Semantic analyzer | Janesh (`rkcc.compiler.semantic`) | Implemented parser-neutral semantic engine; concrete parser adapter pending |
-| Integer type system (`byte`, `short`, `int`, `long`, `char`) | Janesh (`rkcc.compiler.types`) | Implemented; requires integration tests with Jatin's AST |
-| String type module | Ayush | Pending |
-| Boolean type module | Ankit | Pending |
-| x86 assembly backend | Riya (`rkcc.compiler.codegen`) | Pending |
-| Compiler pipeline | Krishna (`rkcc.compiler.integration`) | Pending |
-| Command-line interface | Krishna (`rkcc.compiler.integration`) | Pending |
-| End-to-end compilation testing | Team (`rkcc.compiler.integration`) | Pending |
+| Core contracts, Lexer, TokenStream, Diagnostics, TypeRegistry | Krishna (`rkcc.compiler.core`, `lexer`, `diagnostics`) | Completed & Integrated |
+| Parser, `IntegralTypeParser`, and concrete AST | Jatin & Krishna (`rkcc.compiler.parser`, `rkcc.compiler.ast`) | Completed & Integrated (`byte`, `short`, `char`, `int`, `long`) |
+| Semantic analyzer and integer type system | Janesh (`rkcc.compiler.semantic`, `rkcc.compiler.types`) | Completed & Integrated (`AstSemanticAdapter`) |
+| x86-64 NASM assembly backend | Riya (`rkcc.compiler.codegen`) | Completed & Integrated (`x86_64-nasm-proposed`) |
+| Unified Compiler Pipeline & JSON stage exporter | Krishna (`rkcc.compiler.integration`) | Completed (`CompilerPipeline`, `CompilerStageJsonExporter`) |
+| Command-line interface & example suite | Krishna (`rkcc.compiler.integration`) | Completed (`CompilerCli`, `examples/`) |
+| String type module | Ayush | Pending (not yet submitted to `main` or remote branches) |
+| Boolean type module | Ankit | Pending (not yet submitted to `main` or remote branches) |
+
+### Open TODOs & Future Work
+
+- [ ] **Boolean type module integration (Ankit):** Implement `BooleanType` / `BooleanTypeParser` extending `AbstractTypeParser` and register with `TypeRegistry` once submitted.
+- [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
+- [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
+- [x] **Re-run GitHub Actions CI after `BUG-05` fix:** Both `Windows Maven Verification` ([142552332720](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)) and `Linux x86-64 NASM Native Verification` ([142552332036](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)) **passed** in run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (`6dbbfce`) with zero skipped tests on Linux and native CLI sample execution passing.
+- [ ] **Grammar & runtime expansion:** Add floating-point (`float`, `double`), control flow (`if`/`while`/`for`), classes, methods, and explicit cast parsing once approved.
 
 ---
 
-## 4. Verified Test Results (Milestone 09A)
+## 4. Verified Test Results
 
-- **Commands:** `mvn clean test` and `mvn clean verify`
-- **Outcome:** `BUILD SUCCESS`
-- **Total Tests Executed:** `62` (`56` unit tests + `6` foundation integration tests)
-- **Passed:** `62`, **Failures:** `0`, **Errors:** `0`, **Skipped:** `0`
-  - `BuildVerificationTest`: `1`
-  - `AbstractTypeParserTest`: `9`
-  - `TypeRegistryTest`: `6`
-  - `DiagnosticIntegrationTest`: `6`
-  - `DiagnosticsTest`: `5`
-  - `SourceLocationTest`: `3`
-  - `LexerTest`: `9`
-  - `ListTokenStreamTest`: `9`
-  - `TokenTest`: `5`
-  - `TokenTypeTest`: `3`
-  - `CompilerFoundationIntegrationTest`: `6`
+### Production Hardening, Differential Validation, Linux Native CI & Coverage
 
-### Parser Worktree Verification
+- **Local Windows 11 (`mvn clean verify`):** `BUILD SUCCESS` — `162` discovered, `154` executed & passing, `0` failures, `0` errors, `8` skipped via `NativeTestPreconditions` (requires Linux x86-64 `nasm` + `ld`).
+- **GitHub Actions CI Run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (Commit `6dbbfce`):**
+  - `Windows Maven Verification` ([job `142552332720`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)): **`success`**
+  - `Linux x86-64 NASM Native Verification` ([job `142552332036`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)): **`success`** (`mvn -B clean verify -Drkcc.native.required=true`, `0` skipped tests verified, all `8` native ELF64 + differential + 20 randomized tests passed, sample CLI `--run` passed)
+- **Historical First Run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) (`055ee26`):** `windows-verification` passed; `linux-native-verification` passed `160/161` (`0` skipped) catching `BUG-05` (`NativeExecutionServiceTest` Linux path failure, fixed in `dc7797c` + `cb493e4`).
+- **Measured JaCoCo Coverage (`79` classes, Windows run):** `85.9%` instructions (`13,511 / 15,727`), `75.9%` branches (`1,446 / 1,904`)
+- **Detailed Reports:** See [COMPILER_TEST_REPORT.md](COMPILER_TEST_REPORT.md), [BUG_FIX_REPORT.md](BUG_FIX_REPORT.md), and [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
 
-- Production sources compile with `javac --release 17`.
-- All test sources compile against the cached JUnit 5 dependencies.
-- All 72 `@Test` methods pass when invoked with the cached JUnit assertions (including 10 parser tests); Surefire/JUnit engine was not available to run.
-- Maven verification was not run because `mvn` is not available in the environment.
+### Milestone 09A — Shared Foundation Baseline (Historical)
+
+- **Commands:** `mvn clean test` and `mvn clean verify` (`BUILD SUCCESS`)
+- **Total Tests Executed:** `62` (`56` unit tests + `6` foundation integration tests, `0` failures, `0` errors, `0` skipped)
 
 ---
 
 ## 5. Known Limitations & Unresolved Technical Decisions
 
 ### Known Limitations
-- Parser/AST support is currently limited to `int` declarations, assignments, integer expressions, and fail-fast syntax diagnostics. Statement-level recovery, semantic analysis, concrete type descriptors/parsers, x86 `AssemblyBackend`, `CompilerPipeline`, and CLI remain unimplemented.
-- `Lexer` supports the `TokenType` lexical subset and fails fast on the first lexical error via `LexicalException` (after reporting to `DiagnosticCollector`).
+- Supported types are the 5 Java integral primitives (`byte`, `short`, `char`, `int`, `long`). Floating-point types (`float`, `double`), `boolean`, `String`, arrays, control flow, classes, and methods are not yet implemented.
+- `Lexer` and `Parser` fail fast on the first lexical or syntax error after reporting to `DiagnosticCollector`.
+- Native Linux ELF64 assembly linking/execution cannot be verified on this Windows 11 host because `nasm` and `wsl` are absent; NASM text generation and register/stack lowering are verified via unit and integration tests.
 
-### Unresolved Technical Decisions
-1. **Target x86 Architecture & Assembly Syntax:** Confirm whether **Linux x86-64 with NASM syntax** (proposed baseline) is approved before Riya implements `codegen`.
-2. **Initial Integral-Language Subset Grammar:** Finalize exact grammar scope (standalone statements vs. class/`main` wrapper, control flow, operators) with Jatin and Janesh.
-3. **Program Entry & Output Convention:** Decide syscall exit code vs. `printf`/libc linking vs. runtime helper.
-4. **Integer Bit-Width & Overflow Semantics:** Confirm 32-bit vs. 64-bit lowering for `int` and overflow/division-by-zero handling.
-5. **Typed AST Representation:** Confirm whether `TypedAstNode` wraps `AstNode` or constructs a separate typed tree.
+### Architectural Resolutions & Remaining Decisions
+1. **Target x86 Architecture & Assembly Syntax:** Riya's merged backend implements Linux x86-64 NASM syntax (`TARGET_NAME = "x86_64-nasm-proposed"`), awaiting formal supervisor sign-off.
+2. **Initial Integral-Language Subset Grammar:** Standalone declaration, assignment, and expression statements across `byte`, `short`, `char`, `int`, `long` are integrated; class/`main` wrappers and control flow remain future work.
+3. **Program Entry & Output Convention:** Generated NASM emits `_start`, prints `<var>=<value>\n` for root-scope variables via Linux `sys_write` (`__print_i64`), traps division/remainder by zero via `__div_zero` (stderr + exit code `1`), and exits with `sys_exit` (`mov rax, 60; xor rdi, rdi; syscall`).
+4. **Integer Bit-Width & Overflow Semantics:** Expressions follow Java 32-bit `int` / 64-bit `long` numeric promotion and range checks in `SemanticAnalyzer`, lowered onto x86-64 stack slots and `rax`/`rbx` registers by `X86AssemblyGenerator`.
+5. **Typed AST Representation:** `TypedAst` maps original `AstNode` identities to resolved `TypeDescriptor` values and compile-time constants via `AstSemanticAdapter` implementing `SemanticNode`.
 
 
 ## 6. Janesh — Initial Integer Type System & Semantic Engine

@@ -1,0 +1,86 @@
+package rkcc.compiler.integration;
+
+import java.util.List;
+import rkcc.compiler.ast.AssignmentNode;
+import rkcc.compiler.ast.AstNode;
+import rkcc.compiler.ast.BinaryExpressionNode;
+import rkcc.compiler.ast.CharacterLiteralNode;
+import rkcc.compiler.ast.CompilationUnit;
+import rkcc.compiler.ast.Expression;
+import rkcc.compiler.ast.IntegerLiteralNode;
+import rkcc.compiler.ast.Statement;
+import rkcc.compiler.ast.UnaryExpressionNode;
+import rkcc.compiler.ast.VariableDeclarationNode;
+import rkcc.compiler.ast.VariableReferenceNode;
+import rkcc.compiler.semantic.SemanticAstAdapter;
+import rkcc.compiler.semantic.SemanticNode;
+
+/**
+ * Adapts Jatin's concrete {@link AstNode} hierarchy into Janesh's parser-neutral
+ * {@link SemanticNode} tree while retaining original {@code sourceNode} references
+ * for accurate diagnostics, {@code TypedAst} mapping, and code generation.
+ */
+public final class AstSemanticAdapter implements SemanticAstAdapter {
+
+    @Override
+    public SemanticNode adapt(AstNode root) {
+        if (root == null) {
+            throw new IllegalArgumentException("root must not be null");
+        }
+        if (root instanceof CompilationUnit unit) {
+            List<SemanticNode> children = unit.statements().stream()
+                    .map(this::adaptStatement)
+                    .toList();
+            return new SemanticNode(
+                    unit,
+                    SemanticNode.Kind.PROGRAM,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    children);
+        }
+        if (root instanceof Statement stmt) {
+            return adaptStatement(stmt);
+        }
+        if (root instanceof Expression expr) {
+            return adaptExpression(expr);
+        }
+        throw new IllegalArgumentException("Unsupported AST root node: " + root.getClass().getName());
+    }
+
+    private SemanticNode adaptStatement(Statement statement) {
+        if (statement instanceof VariableDeclarationNode decl) {
+            SemanticNode initializer = decl.initializer().map(this::adaptExpression).orElse(null);
+            return SemanticNode.declaration(decl, decl.name(), decl.typeName(), false, initializer);
+        }
+        if (statement instanceof AssignmentNode assign) {
+            return SemanticNode.assignment(assign, assign.variableName(), adaptExpression(assign.value()));
+        }
+        throw new IllegalArgumentException("Unsupported AST statement node: " + statement.getClass().getName());
+    }
+
+    private SemanticNode adaptExpression(Expression expression) {
+        if (expression instanceof IntegerLiteralNode intLit) {
+            return SemanticNode.integerLiteral(intLit, intLit.lexeme());
+        }
+        if (expression instanceof CharacterLiteralNode charLit) {
+            return SemanticNode.characterLiteral(charLit, charLit.lexeme());
+        }
+        if (expression instanceof VariableReferenceNode varRef) {
+            return SemanticNode.identifier(varRef, varRef.name());
+        }
+        if (expression instanceof UnaryExpressionNode unary) {
+            return SemanticNode.unary(unary, unary.operator().lexeme(), adaptExpression(unary.operand()));
+        }
+        if (expression instanceof BinaryExpressionNode binary) {
+            return SemanticNode.binary(
+                    binary,
+                    binary.operator().lexeme(),
+                    adaptExpression(binary.left()),
+                    adaptExpression(binary.right()));
+        }
+        throw new IllegalArgumentException("Unsupported AST expression node: " + expression.getClass().getName());
+    }
+}
