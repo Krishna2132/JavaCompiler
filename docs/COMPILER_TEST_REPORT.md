@@ -20,11 +20,21 @@
   - `DifferentialTestingHarnessTest` (`1`): `verifiesNativeExecutableOutputMatchesJvmLineForLineWhenToolchainPresent`
   - `RandomizedArithmeticTest` (`1`): `executesSeededRandomProgramsNativelyWhenLinuxToolchainAvailable`
 
-### B. GitHub Actions CI Run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) (Commit `055ee26`)
+### B. GitHub Actions CI Run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) (Historical Failure — Commit `055ee26`)
 
 - **`Windows Maven Verification` ([job `142543144292`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308/job/142543144292)):** `success`
-- **`Linux x86-64 NASM Native Verification` ([job `142543144705`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308/job/142543144705)):** `161` run, `160` passed, **`0` skipped**, **`1` failure** (`NativeExecutionServiceTest.convertsWindowsPathsForWslWithoutMutatingDirectLinuxPaths` — `BUG-05`, fixed locally in `dc7797c` + `cb493e4`, awaiting push re-run).
-  - All `8` previously skipped native tests (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2`) executed natively on Linux (`ubuntu-latest`) with `nasm` + `ld` and **passed**!
+- **`Linux x86-64 NASM Native Verification` ([job `142543144705`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308/job/142543144705)):** `161` run, `160` passed, **`0` skipped**, **`1` failure** (`NativeExecutionServiceTest.convertsWindowsPathsForWslWithoutMutatingDirectLinuxPaths` — `BUG-05`).
+  - All `8` previously skipped native tests executed natively on Linux (`ubuntu-latest`) with `nasm` + `ld` and **passed**.
+
+### C. GitHub Actions CI Run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (Passing Verification — Commit `6dbbfce`)
+
+- **`Windows Maven Verification` ([job `142552332720`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)):** **`success`** (`windows-test-and-coverage-reports` uploaded, `493,966` bytes)
+- **`Linux x86-64 NASM Native Verification` ([job `142552332036`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)):** **`success`**
+  - `Install NASM and GNU binutils`: `success`
+  - `Run Maven verify (strict native ELF64 execution & differential tests)` (`mvn -B clean verify -Drkcc.native.required=true`): **`success`**
+  - `Ensure zero skipped tests in Linux native verification`: **`success`** (`skipped == 0` verified across all Surefire XML reports)
+  - `Execute sample programs natively via CompilerCli` (`examples/01_basic_arithmetic.java`, `02_integral_types.java`, `03_bitwise_and_overflow.java` with `--run`): **`success`**
+  - `Upload Linux Surefire and JaCoCo reports`: `success` (`linux-native-test-and-coverage-reports` uploaded, `464,555` bytes)
 
 ---
 
@@ -47,4 +57,4 @@ Measured over `79` production classes on Windows during `mvn clean verify`:
 | `rkcc.compiler.codegen` | `77.1%` (`2949/3827`) | `63.4%` (`270/426`) | Includes `toWslPath` regression coverage (`8` native tests ran & passed on Linux CI `46618906308`) |
 | `rkcc.compiler.ast` | `72.2%` (`433/600`) | `61.1%` (`55/90`) | AST nodes & formatter |
 
-> **Scope Caveat:** Windows-local JaCoCo metrics reflect the `154` tests executed on Windows (`8` native tests skipped locally), while genuine Linux x86-64 ELF64 execution was verified on GitHub Actions (`46618906308`) with all `8` native tests passing (`0` skipped) and awaits post-fix CI re-run for `BUG-05`.
+> **Scope Caveat:** Windows-local JaCoCo metrics reflect the `154` tests executed on Windows (`8` native tests skipped locally without `wsl`/`nasm`), while genuine Linux x86-64 ELF64 execution (`0` skipped) passed cleanly across both OS runners in GitHub Actions run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) at commit `6dbbfce`.

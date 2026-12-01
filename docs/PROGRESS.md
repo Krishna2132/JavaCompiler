@@ -57,7 +57,7 @@
 - [ ] **Boolean type module integration (Ankit):** Implement `BooleanType` / `BooleanTypeParser` extending `AbstractTypeParser` and register with `TypeRegistry` once submitted.
 - [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
 - [x] **Linux x86-64 NASM + `ld` native execution of the `8` skipped tests:** Verified in GitHub Actions run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) on `ubuntu-latest` (`CodeGeneratorTest` `9/9`, `BackendHardeningAndSemanticsTest` `4/4`, `DifferentialTestingHarnessTest` `2/2`, `RandomizedArithmeticTest` `2/2` passed, `0` skipped). Windows-local execution remains skipped when `wsl`/`nasm` are absent.
-- [ ] **Re-run GitHub Actions CI after `BUG-05` fix:** Push `dc7797c` + `cb493e4` (plus docs) so both `windows-verification` and `linux-native-verification` report `162/162` green on Linux and zero-skip CLI sample runs complete.
+- [x] **Re-run GitHub Actions CI after `BUG-05` fix:** Both `Windows Maven Verification` ([142552332720](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)) and `Linux x86-64 NASM Native Verification` ([142552332036](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)) **passed** in run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (`6dbbfce`) with zero skipped tests on Linux and native CLI sample execution passing.
 - [ ] **Grammar & runtime expansion:** Add floating-point (`float`, `double`), control flow (`if`/`while`/`for`), classes, methods, and explicit cast parsing once approved.
 
 ---
@@ -67,9 +67,10 @@
 ### Production Hardening, Differential Validation, Linux Native CI & Coverage
 
 - **Local Windows 11 (`mvn clean verify`):** `BUILD SUCCESS` — `162` discovered, `154` executed & passing, `0` failures, `0` errors, `8` skipped via `NativeTestPreconditions` (requires Linux x86-64 `nasm` + `ld`).
-- **GitHub Actions CI Run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) (`055ee26`):**
-  - `Windows Maven Verification`: `success`
-  - `Linux x86-64 NASM Native Verification`: `161` run, `160` passed, `0` skipped, all `8` native ELF64 tests **passed** (`CodeGeneratorTest`, `BackendHardeningAndSemanticsTest`, `DifferentialTestingHarnessTest`, `RandomizedArithmeticTest`); `1` failure (`BUG-05`: `NativeExecutionServiceTest.convertsWindowsPathsForWslWithoutMutatingDirectLinuxPaths` — fixed in `dc7797c` + `cb493e4`, awaiting push re-run).
+- **GitHub Actions CI Run [`46621560452`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452) (Commit `6dbbfce`):**
+  - `Windows Maven Verification` ([job `142552332720`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332720)): **`success`**
+  - `Linux x86-64 NASM Native Verification` ([job `142552332036`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46621560452/job/142552332036)): **`success`** (`mvn -B clean verify -Drkcc.native.required=true`, `0` skipped tests verified, all `8` native ELF64 + differential + 20 randomized tests passed, sample CLI `--run` passed)
+- **Historical First Run [`46618906308`](https://github.com/Krishna2132/JavaCompiler/actions/runs/46618906308) (`055ee26`):** `windows-verification` passed; `linux-native-verification` passed `160/161` (`0` skipped) catching `BUG-05` (`NativeExecutionServiceTest` Linux path failure, fixed in `dc7797c` + `cb493e4`).
 - **Measured JaCoCo Coverage (`79` classes, Windows run):** `85.9%` instructions (`13,511 / 15,727`), `75.9%` branches (`1,446 / 1,904`)
 - **Detailed Reports:** See [COMPILER_TEST_REPORT.md](COMPILER_TEST_REPORT.md), [BUG_FIX_REPORT.md](BUG_FIX_REPORT.md), and [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
 
