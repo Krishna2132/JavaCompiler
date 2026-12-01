@@ -130,20 +130,146 @@ public final class NativeToolchainDetector {
     }
 
     /**
-     * Converts a Windows host path into a {@code /mnt/<drive>/...} WSL path when
-     * targeting {@link ToolchainAvailability.ToolchainMode#WSL_LINUX}.
+     * Converts a filesystem {@link Path} into an execution path suitable for the target
+     * {@link ToolchainAvailability.ToolchainMode}.
+     *
+     * <p>Foreign Windows drive, UNC, and drive-relative paths are inspected lexically
+     * before calling {@link Path#toAbsolutePath()}, preventing non-Windows hosts (such
+     * as Linux CI runners) from prepending the local Linux working directory to a
+     * Windows-style path. Host-relative {@link Path} instances are resolved against
+     * the local working directory first before translation.</p>
      */
     public static String toExecutionPath(Path path, ToolchainAvailability.ToolchainMode mode) {
-        String normalized = path.toAbsolutePath().normalize().toString();
-        if (mode != ToolchainAvailability.ToolchainMode.WSL_LINUX) {
-            return normalized;
+        if (path == null) {
+            throw new IllegalArgumentException("path must not be null");
         }
-        String forward = normalized.replace('\\', '/');
-        if (forward.length() >= 2 && forward.charAt(1) == ':' && Character.isLetter(forward.charAt(0))) {
-            char drive = Character.toLowerCase(forward.charAt(0));
-            return "/mnt/" + drive + forward.substring(2);
+        if (mode == null) {
+            throw new IllegalArgumentException("mode must not be null");
         }
-        return forward;
+        String raw = path.toString();
+        boolean rootedPosixOnWindows = raw.startsWith("\\") && !raw.startsWith("\\\\");
+        if (isUncPath(raw) || isDriveQualifiedPath(raw) || raw.startsWith("/") || rootedPosixOnWindows) {
+            return toExecutionPath(raw, mode);
+        }
+        return toExecutionPath(path.toAbsolutePath().normalize().toString(), mode);
+    }
+
+    /**
+     * Lexically translates {@code rawPath} for the specified {@link ToolchainAvailability.ToolchainMode}
+     * without consulting the host OS filesystem provider.
+     *
+     * <p>Documented contract:</p>
+     * <ul>
+     *   <li>Blank/null strings or embedded NUL characters throw {@link IllegalArgumentException}.</li>
+     *   <li>UNC paths ({@code \\server\share} or {@code //server/share}) throw {@link IllegalArgumentException}.</li>
+     *   <li>Drive-relative paths ({@code C:foo} or bare {@code C:}) throw {@link IllegalArgumentException}.</li>
+     *   <li>In {@link ToolchainAvailability.ToolchainMode#WSL_LINUX}, Windows absolute paths
+     *       ({@code C:\...} or {@code C:/...}) map to normalized {@code /mnt/<lower-drive>/...};
+     *       existing {@code /mnt/...} and Linux absolute paths stay POSIX-normalized;
+     *       relative paths normalize separators ({@code \} to {@code /}) and dot segments
+     *       lexically without prepending the host working directory.</li>
+     *   <li>In non-WSL modes ({@code DIRECT_LINUX}, {@code UNAVAILABLE}), Linux/POSIX paths are
+     *       normalized with forward slashes and Windows absolute paths are preserved untouched.</li>
+     * </ul>
+     */
+    public static String toExecutionPath(String rawPath, ToolchainAvailability.ToolchainMode mode) {
+        if (mode == null) {
+            throw new IllegalArgumentException("mode must not be null");
+        }
+        validateRawPath(rawPath);
+        if (mode == ToolchainAvailability.ToolchainMode.WSL_LINUX) {
+            return toWslPath(rawPath);
+        }
+        if (isUncPath(rawPath) || isDriveRelativePath(rawPath)) {
+            throw new IllegalArgumentException("Unsupported path form: " + rawPath);
+        }
+        if (isWindowsAbsolutePath(rawPath)) {
+            return rawPath;
+        }
+        return normalizePosixSegments(rawPath.replace('\\', '/'), rawPath.startsWith("/"));
+    }
+
+    /**
+     * Lexically converts a Windows or POSIX path string to a normalized WSL path.
+     *
+     * @throws IllegalArgumentException for null/blank/NUL inputs, UNC paths, or drive-relative paths
+     */
+    public static String toWslPath(String rawPath) {
+        validateRawPath(rawPath);
+        if (isUncPath(rawPath)) {
+            throw new IllegalArgumentException("Unsupported UNC path for WSL conversion: " + rawPath);
+        }
+        if (isDriveRelativePath(rawPath)) {
+            throw new IllegalArgumentException(
+                    "Unsupported drive-relative Windows path (expected e.g. C:/...): " + rawPath);
+        }
+        if (isWindowsAbsolutePath(rawPath)) {
+            char drive = Character.toLowerCase(rawPath.charAt(0));
+            String rest = rawPath.substring(2).replace('\\', '/');
+            String normalizedRest = normalizePosixSegments(rest, true);
+            if ("/".equals(normalizedRest)) {
+                return "/mnt/" + drive + "/";
+            }
+            return "/mnt/" + drive + normalizedRest;
+        }
+        String forward = rawPath.replace('\\', '/');
+        return normalizePosixSegments(forward, forward.startsWith("/"));
+    }
+
+    private static void validateRawPath(String rawPath) {
+        if (rawPath == null || rawPath.isBlank()) {
+            throw new IllegalArgumentException("Path must not be null or blank");
+        }
+        if (rawPath.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("Path contains illegal NUL character");
+        }
+    }
+
+    private static boolean isDriveQualifiedPath(String rawPath) {
+        return rawPath.length() >= 2
+                && isAsciiLetter(rawPath.charAt(0))
+                && rawPath.charAt(1) == ':';
+    }
+
+    private static boolean isWindowsAbsolutePath(String rawPath) {
+        return isDriveQualifiedPath(rawPath)
+                && rawPath.length() >= 3
+                && (rawPath.charAt(2) == '\\' || rawPath.charAt(2) == '/');
+    }
+
+    private static boolean isDriveRelativePath(String rawPath) {
+        return isDriveQualifiedPath(rawPath) && !isWindowsAbsolutePath(rawPath);
+    }
+
+    private static boolean isUncPath(String rawPath) {
+        return rawPath.startsWith("\\\\") || rawPath.startsWith("//");
+    }
+
+    private static boolean isAsciiLetter(char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+    }
+
+    private static String normalizePosixSegments(String path, boolean absolute) {
+        List<String> stack = new ArrayList<>();
+        String[] parts = path.split("/");
+        for (String part : parts) {
+            if (part.isEmpty() || ".".equals(part)) {
+                continue;
+            }
+            if ("..".equals(part)) {
+                if (!stack.isEmpty() && !"..".equals(stack.get(stack.size() - 1))) {
+                    stack.remove(stack.size() - 1);
+                } else if (!absolute) {
+                    stack.add("..");
+                }
+            } else {
+                stack.add(part);
+            }
+        }
+        if (absolute) {
+            return stack.isEmpty() ? "/" : "/" + String.join("/", stack);
+        }
+        return stack.isEmpty() ? "." : String.join("/", stack);
     }
 
     private Optional<String> probeVersion(List<String> command) {
