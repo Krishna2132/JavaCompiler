@@ -20,7 +20,14 @@ Because native Linux x86-64 tools (`wsl`, `nasm`, GNU Linux `ld`) are absent on 
 ## 2. Architecture (`rkcc.compiler.codegen`)
 
 - [ToolchainAvailability.java](../src/main/java/rkcc/compiler/codegen/ToolchainAvailability.java): Reports `DIRECT_LINUX`, `WSL_LINUX`, or `UNAVAILABLE`, missing tools, and exact setup commands.
-- [NativeToolchainDetector.java](../src/main/java/rkcc/compiler/codegen/NativeToolchainDetector.java): Probes `nasm -v` and `ld --version` (directly on Linux x86-64, or via `wsl --status` + `wsl -e ...` on Windows), plus translates `C:\...` paths to `/mnt/c/...` for WSL.
+- [NativeToolchainDetector.java](../src/main/java/rkcc/compiler/codegen/NativeToolchainDetector.java): Probes `nasm -v` and `ld --version` (directly on Linux x86-64, or via `wsl --status` + `wsl -e ...` on Windows), and provides platform-independent lexical Windows-to-WSL path translation (`toWslPath(String)`, `toExecutionPath(String, ToolchainMode)`, and `toExecutionPath(Path, ToolchainMode)`).
+
+### Cross-Platform Path Translation Contract (`BUG-05` Fix)
+
+- **Windows absolute paths** (`C:\...`, `C:/...`, lowercase or uppercase drive letters, spaces, Unicode) map lexically to normalized `/mnt/<drive>/...` without consulting the host filesystem provider.
+- **Linux/POSIX absolute & existing `/mnt/...` paths** preserve POSIX normalization cleanly on both Windows and Linux.
+- **Relative paths** resolve purely lexically (normalizing `\` to `/` and collapsing `.` / `..`) in `toWslPath(String)` / `toExecutionPath(String, ToolchainMode)`; host-relative `Path` instances passed to `toExecutionPath(Path, ToolchainMode)` resolve against the host working directory first before translation.
+- **Unsupported paths** (`\\server\share` UNC paths, `C:rel` drive-relative paths, blank/null/NUL inputs) throw `IllegalArgumentException`.
 - [AssemblyExecutionRequest.java](../src/main/java/rkcc/compiler/codegen/AssemblyExecutionRequest.java) & [AssemblyExecutionResult.java](../src/main/java/rkcc/compiler/codegen/AssemblyExecutionResult.java): Validates `[A-Za-z0-9_-]{1,64}` program names and enforces execution timeouts (`15s` tools, `10s` program execution).
 - [NativeExecutionService.java](../src/main/java/rkcc/compiler/codegen/NativeExecutionService.java): Creates a controlled temporary directory, normalizes CRLF to LF for NASM, invokes `ProcessBuilder` with explicit argument arrays (zero shell string concatenation), collects stdout/stderr/exit status/duration, and removes temporary files in `finally`.
 
