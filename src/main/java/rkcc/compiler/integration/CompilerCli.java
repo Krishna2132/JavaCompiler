@@ -2,9 +2,15 @@ package rkcc.compiler.integration;
 
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
+import rkcc.compiler.codegen.AssemblyExecutionRequest;
+import rkcc.compiler.codegen.AssemblyExecutionResult;
+import rkcc.compiler.codegen.NativeExecutionException;
+import rkcc.compiler.codegen.NativeExecutionService;
 import rkcc.compiler.codegen.X86AssemblyGenerator;
 import rkcc.compiler.diagnostics.Diagnostic;
 import rkcc.compiler.diagnostics.DiagnosticFormatter;
@@ -109,8 +115,11 @@ public final class CompilerCli {
             return EXIT_IO_ERROR;
         }
 
+        String sourceName = inputPath.getFileName() != null
+                ? inputPath.getFileName().toString()
+                : inputPath.toString();
         CompilationRequest request = new CompilationRequest(
-                inputPath.getFileName().toString(),
+                sourceName,
                 sourceCode,
                 true,
                 X86AssemblyGenerator.TARGET_NAME);
@@ -161,6 +170,12 @@ public final class CompilerCli {
             out.println("=== GENERATED ASSEMBLY (" + result.targetArchitecture() + ") ===");
             out.print(result.assembly().orElseThrow());
         }
+        if (options.runNative) {
+            int nativeExit = executeNativeIfRequested(sourceName, result, out, err);
+            if (nativeExit != EXIT_SUCCESS) {
+                return nativeExit;
+            }
+        }
         if (options.verbose) {
             out.println("Compilation succeeded for " + inputPath);
         }
@@ -176,19 +191,61 @@ public final class CompilerCli {
             return EXIT_SUCCESS;
         }
         Path outputPath = Path.of(options.outputFile);
+        Path tempFile = null;
         try {
-            Path parent = outputPath.getParent();
+            Path parent = outputPath.toAbsolutePath().getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
+                tempFile = Files.createTempFile(parent, ".rkcc-", ".asm.tmp");
+            } else {
+                tempFile = Files.createTempFile(".rkcc-", ".asm.tmp");
             }
-            Files.writeString(outputPath, result.assembly().orElseThrow());
+            Files.writeString(tempFile, result.assembly().orElseThrow(), StandardCharsets.UTF_8);
+            Files.move(tempFile, outputPath, StandardCopyOption.REPLACE_EXISTING);
             if (options.verbose || !options.json) {
                 out.println("Wrote x86-64 assembly to: " + outputPath);
             }
             return EXIT_SUCCESS;
         } catch (IOException ex) {
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of temp file.
+                }
+            }
             err.println("I/O error: Failed to write output file '" + outputPath + "': " + ex.getMessage());
             return EXIT_IO_ERROR;
+        }
+    }
+
+    private static int executeNativeIfRequested(
+            String sourceName,
+            CompilationResult result,
+            PrintStream out,
+            PrintStream err) {
+        String baseName = sourceName.replaceAll("[^A-Za-z0-9_-]", "_");
+        if (baseName.isEmpty()) {
+            baseName = "program";
+        }
+        if (baseName.length() > 64) {
+            baseName = baseName.substring(0, 64);
+        }
+        try {
+            NativeExecutionService service = new NativeExecutionService();
+            AssemblyExecutionResult execResult = service.execute(
+                    new AssemblyExecutionRequest(baseName, result.assembly().orElseThrow()));
+            out.println("=== NATIVE EXECUTION (exit=" + execResult.exitCode() + ") ===");
+            if (!execResult.stdout().isEmpty()) {
+                out.print(execResult.stdout());
+            }
+            if (!execResult.stderr().isEmpty()) {
+                err.print(execResult.stderr());
+            }
+            return execResult.succeededZeroExit() ? EXIT_SUCCESS : EXIT_CODEGEN_ERROR;
+        } catch (NativeExecutionException ex) {
+            err.println("Native execution error: " + ex.getMessage());
+            return EXIT_CODEGEN_ERROR;
         }
     }
 
@@ -246,6 +303,7 @@ public final class CompilerCli {
         stream.println("  --semantic            Print semantic symbol table and types");
         stream.println("  --json                Output structured JSON stage snapshot");
         stream.println("  --target              Print x86 backend target details");
+        stream.println("  --run                 Assemble, link, and run native ELF64 binary (opt-in)");
         stream.println("  --verbose, -v         Print verbose compilation summary");
         stream.println("  --help, -h            Show this help message");
     }
@@ -265,6 +323,7 @@ public final class CompilerCli {
                 case "--json" -> opts.json = true;
                 case "--verbose", "-v" -> opts.verbose = true;
                 case "--target" -> opts.targetInfo = true;
+                case "--run" -> opts.runNative = true;
                 case "--input", "-i" -> opts.inputFile = requireValue(args, ++i, arg);
                 case "--output", "-o" -> opts.outputFile = requireValue(args, ++i, arg);
                 default -> throw new IllegalArgumentException("Unknown option: " + arg);
@@ -290,6 +349,7 @@ public final class CompilerCli {
         private boolean json;
         private boolean verbose;
         private boolean targetInfo;
+        private boolean runNative;
         private boolean help;
     }
 }
