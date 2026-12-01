@@ -82,10 +82,13 @@ public final class Parser {
         return new ParseSession(tokens, diagnostics, typeRegistry).parseCompilationUnit();
     }
 
+    private static final int MAX_EXPRESSION_DEPTH = 512;
+
     private static final class ParseSession {
         private final TokenStream tokens;
         private final DiagnosticCollector diagnostics;
         private final TypeRegistry typeRegistry;
+        private int expressionDepth = 0;
 
         private ParseSession(
                 TokenStream tokens,
@@ -217,7 +220,14 @@ public final class Parser {
             while (tokens.check(TokenType.PLUS)
                     || tokens.check(TokenType.MINUS)
                     || tokens.check(TokenType.BITWISE_COMPLEMENT)) {
-                operators.add(tokens.advance());
+                Token op = tokens.advance();
+                if (operators.size() >= MAX_EXPRESSION_DEPTH) {
+                    throw syntaxError(
+                            DiagnosticCode.SYN_INVALID_EXPRESSION,
+                            "Expression nesting exceeds maximum supported depth of " + MAX_EXPRESSION_DEPTH,
+                            op.location());
+                }
+                operators.add(op);
             }
             Expression expression = parsePrimary();
             for (int i = operators.size() - 1; i >= 0; i--) {
@@ -242,13 +252,24 @@ public final class Parser {
             }
             if (tokens.match(TokenType.LEFT_PAREN)) {
                 Token leftParen = tokens.previous();
-                Expression expression = parseExpression();
-                expect(
-                        TokenType.RIGHT_PAREN,
-                        DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
-                        "Expected ')' to close the parenthesized expression opened at "
-                                + leftParen.location().formatCompact());
-                return expression;
+                expressionDepth++;
+                if (expressionDepth > MAX_EXPRESSION_DEPTH) {
+                    throw syntaxError(
+                            DiagnosticCode.SYN_INVALID_EXPRESSION,
+                            "Expression nesting exceeds maximum supported depth of " + MAX_EXPRESSION_DEPTH,
+                            leftParen.location());
+                }
+                try {
+                    Expression expression = parseExpression();
+                    expect(
+                            TokenType.RIGHT_PAREN,
+                            DiagnosticCode.SYN_EXPECTED_TOKEN_MISSING,
+                            "Expected ')' to close the parenthesized expression opened at "
+                                    + leftParen.location().formatCompact());
+                    return expression;
+                } finally {
+                    expressionDepth--;
+                }
             }
 
             Token actual = tokens.peek();
