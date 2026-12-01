@@ -85,7 +85,7 @@ public final class Parser {
         return new ParseSession(tokens, diagnostics, typeRegistry).parseCompilationUnit();
     }
 
-    private static final int MAX_EXPRESSION_DEPTH = 512;
+    private static final int MAX_EXPRESSION_DEPTH = 256;
 
     private static final class ParseSession {
         private final TokenStream tokens;
@@ -219,13 +219,17 @@ public final class Parser {
         }
 
         private Expression parseUnary() {
-            List<Object> prefixes = new ArrayList<>();
+            List<Object> prefixes = null;
             while (true) {
                 if (tokens.check(TokenType.PLUS)
                         || tokens.check(TokenType.MINUS)
                         || tokens.check(TokenType.BITWISE_COMPLEMENT)) {
                     Token op = tokens.advance();
-                    checkPrefixDepth(prefixes.size(), op.location());
+                    int count = prefixes == null ? 0 : prefixes.size();
+                    checkPrefixDepth(count, op.location());
+                    if (prefixes == null) {
+                        prefixes = new ArrayList<>();
+                    }
                     prefixes.add(op);
                     continue;
                 }
@@ -233,7 +237,11 @@ public final class Parser {
                     Optional<AbstractTypeParser<?>> castParser = typeRegistry.resolve(tokens.peek(1));
                     if (castParser.isPresent() && castParser.get().supports(tokens.peek(1).lexeme())) {
                         Token leftParen = tokens.advance(); // '('
-                        checkPrefixDepth(prefixes.size(), leftParen.location());
+                        int count = prefixes == null ? 0 : prefixes.size();
+                        checkPrefixDepth(count, leftParen.location());
+                        if (prefixes == null) {
+                            prefixes = new ArrayList<>();
+                        }
                         Token typeToken = tokens.peek();
                         AstNode parsedType = castParser.get().parse(tokens);
                         String typeName = parsedType.typeDescriptor()
@@ -248,12 +256,14 @@ public final class Parser {
                 break;
             }
             Expression expression = parsePrimary();
-            for (int i = prefixes.size() - 1; i >= 0; i--) {
-                Object prefix = prefixes.get(i);
-                if (prefix instanceof Token op) {
-                    expression = new UnaryExpressionNode(op, expression, op.location());
-                } else if (prefix instanceof PendingCast cast) {
-                    expression = new CastExpressionNode(cast.targetType(), expression, cast.location());
+            if (prefixes != null) {
+                for (int i = prefixes.size() - 1; i >= 0; i--) {
+                    Object prefix = prefixes.get(i);
+                    if (prefix instanceof Token op) {
+                        expression = new UnaryExpressionNode(op, expression, op.location());
+                    } else if (prefix instanceof PendingCast cast) {
+                        expression = new CastExpressionNode(cast.targetType(), expression, cast.location());
+                    }
                 }
             }
             return expression;
