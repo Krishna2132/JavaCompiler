@@ -26,10 +26,16 @@ Java Source Code -> Lexer -> Token Stream -> Parser -> AST -> Semantic Analyzer 
 - [docs/COMPILER_PIPELINE.md](docs/COMPILER_PIPELINE.md) — End-to-end compilation stages, data flow, Mermaid diagrams, and diagnostic propagation.
 - [docs/TYPE_SYSTEM.md](docs/TYPE_SYSTEM.md) — `TypeRegistry`, `AbstractTypeParser`, `IntegralTypeParser`, and supported integral types (`byte`, `short`, `char`, `int`, `long`).
 - [docs/BACKEND_TARGET.md](docs/BACKEND_TARGET.md) — Linux x86-64 NASM backend target details and Windows host toolchain status.
-- [docs/BUILD_AND_RUN.md](docs/BUILD_AND_RUN.md) — Maven build verification, `CompilerCli` usage, JSON stage exports, and exit codes.
-- [docs/INTEGRATION_TEST_REPORT.md](docs/INTEGRATION_TEST_REPORT.md) — Automated JUnit 5 test suite (`131` total: `127` executed & passing, `4` Linux NASM toolchain-skipped) and live CLI demo report.
+- [docs/BUILD_AND_RUN.md](docs/BUILD_AND_RUN.md) — Maven build verification, `CompilerCli` usage (including `--run`), JSON stage exports, and exit codes.
+- [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md) — Exact per-stage support matrix for Java types and operations.
+- [docs/NATIVE_EXECUTION_GUIDE.md](docs/NATIVE_EXECUTION_GUIDE.md) — Linux ELF64 NASM + GNU `ld` workflow, Windows toolchain audit, and prerequisite setup.
+- [docs/DIFFERENTIAL_TESTING.md](docs/DIFFERENTIAL_TESTING.md) — Differential verification against `javac`/JVM and seeded randomized arithmetic tests.
+- [docs/BUG_FIX_REPORT.md](docs/BUG_FIX_REPORT.md) — Root-cause fixes and regression tests for compiler defects discovered during validation.
+- [docs/COMPILER_TEST_REPORT.md](docs/COMPILER_TEST_REPORT.md) — Full `158`-test suite breakdown (`150` passed, `8` toolchain-skipped) and JaCoCo coverage (`85.9%` instr, `75.9%` branch).
+- [docs/INTEGRATION_TEST_REPORT.md](docs/INTEGRATION_TEST_REPORT.md) — Integration test and live CLI demonstration summary.
+- [docs/CI_WORKFLOW.md](docs/CI_WORKFLOW.md) — Cross-platform GitHub Actions CI (`windows-verification` + `linux-native-verification`).
 - [docs/PROGRESS.md](docs/PROGRESS.md) — Foundation readiness checklist, completed/pending milestones, verified test results, and open TODOs.
-- [docs/WORK_LOG.md](docs/WORK_LOG.md) — Chronological engineering integration work log.
+- [docs/WORK_LOG.md](docs/WORK_LOG.md) — Chronological engineering integration and validation work log.
 
 ## Package Structure & Ownership
 
@@ -58,7 +64,7 @@ From the repository root (`JavaCompiler`):
 ```bash
 mvn clean compile
 mvn clean verify
-java -cp target/classes rkcc.compiler.integration.CompilerCli examples/01_basic_arithmetic.java -o examples/output/01_basic_arithmetic.asm --verbose
+java -cp target/classes rkcc.compiler.integration.CompilerCli --input examples/01_basic_arithmetic.java -o examples/output/01_basic_arithmetic.asm --verbose
 ```
 
 ## Current Project Status
@@ -72,7 +78,8 @@ java -cp target/classes rkcc.compiler.integration.CompilerCli examples/01_basic_
 - **Milestone 07 — Compiler Diagnostics & Error Handling:** Completed (`d6e6ea9`).
 - **Milestone 08 — Type Registry & Type Parser Management:** Completed (`7680364`).
 - **Milestone 09A — Shared Compiler Contracts & Foundation Integration Testing:** Completed (`62` passing tests).
-- **Milestone 09B — Team Module Integration & End-to-End Compiler (`krishna/compiler-integration`):** Completed.
-  - Integrated Jatin's `Parser`/AST (with `IntegralTypeParser` via `TypeRegistry` and `CharacterLiteralNode`), Janesh's `SemanticAnalyzer` & integer type system (`byte`, `short`, `char`, `int`, `long` via `AstSemanticAdapter`), and Riya's `X86AssemblyGenerator` (`x86_64-nasm-proposed`) into `CompilerPipeline`, `CompilerStageJsonExporter`, and `CompilerCli`.
-  - Verified with `mvn clean verify`: `131` tests (`127` executed & passing, `0` failures, `0` errors, `4` skipped `CodeGeneratorTest` native Linux `nasm`/`ld` execution checks on Windows).
-- **Pending Future Work:** `String` type module (Ayush), `boolean` type module (Ankit), `float`/`double`, control flow, classes/methods, and native Linux/WSL `nasm` execution verification.
+- **Milestone 09B & Hardening — Team Integration, Native Execution Framework, Differential Validation & JaCoCo (`krishna/compiler-integration`):** Completed.
+  - Integrated Jatin's `Parser`/AST (with `IntegralTypeParser` via `TypeRegistry`, `CharacterLiteralNode`, and bounded nesting depth), Janesh's `SemanticAnalyzer` & integer type system (`byte`, `short`, `char`, `int`, `long` via `AstSemanticAdapter`), and Riya's `X86AssemblyGenerator` (`x86_64-nasm-proposed`, hardened with stack spilling & NASM-safe labels) into `CompilerPipeline`, `CompilerStageJsonExporter`, and `CompilerCli`.
+  - Built `NativeToolchainDetector` + `NativeExecutionService`, differential `javac`/JVM verification, seeded randomized arithmetic validation, JaCoCo reporting (`85.9%` instructions, `75.9%` branches across `79` classes), and `.github/workflows/ci.yml`.
+  - Verified with `mvn clean verify`: `158` tests (`150` executed & passing, `0` failures, `0` errors, `8` skipped Linux `nasm`/`ld` native execution checks on Windows).
+- **Pending Future Work:** `String` type module (Ayush), `boolean` type module (Ankit), `float`/`double`, control flow, classes/methods, GitHub Actions CI run after approved push, and native Linux/WSL `nasm` execution verification.

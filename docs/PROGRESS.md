@@ -56,21 +56,27 @@
 
 - [ ] **Boolean type module integration (Ankit):** Implement `BooleanType` / `BooleanTypeParser` extending `AbstractTypeParser` and register with `TypeRegistry` once submitted.
 - [ ] **String type module integration (Ayush):** Implement `StringType` / `StringTypeParser` extending `AbstractTypeParser` and string literal/rodata lowering once submitted.
-- [ ] **Linux x86-64 NASM + `ld` native binary execution check:** Run `nasm -f elf64` + `ld` in a Linux or WSL environment to execute the 4 `CodeGeneratorTest` tests that are skipped on Windows (no `nasm` / `wsl` installed on this host).
+- [ ] **Linux x86-64 NASM + `ld` native binary execution check:** Install WSL Ubuntu + `nasm` + `binutils` (or push to run `.github/workflows/ci.yml` `linux-native-verification`) to execute the `8` currently skipped native tests (`4` in `CodeGeneratorTest`, `2` in `BackendHardeningAndSemanticsTest`, `1` in `DifferentialTestingHarnessTest`, `1` in `RandomizedArithmeticTest`).
+- [ ] **GitHub Actions CI verification:** Execute Windows and Linux workflow runs after an approved repository push.
 - [ ] **Grammar & runtime expansion:** Add floating-point (`float`, `double`), control flow (`if`/`while`/`for`), classes, methods, and explicit cast parsing once approved.
 
 ---
 
 ## 4. Verified Test Results
 
-### Milestone 09B — End-to-End Integration (`krishna/compiler-integration`)
+### Production Hardening, Differential Validation & Coverage (`krishna/compiler-integration`)
 
 - **Command:** `mvn clean verify`
 - **Outcome:** `BUILD SUCCESS`
-- **Total Tests Discovered:** `131`
-- **Executed & Passing:** `127`, **Failures:** `0`, **Errors:** `0`, **Skipped:** `4`
-  - The `4` skipped tests belong to `CodeGeneratorTest` (`shouldGenerateAssembleAndExecuteValidProgram`, `shouldVerifyStackVariablesInAssembly`, `shouldGenerateCorrectExitCodeForUnaryAndBitwise`, `shouldCompileComplexExpressionFromEndToEnd`), which require Linux + `nasm` + `ld` + `x86_64` via JUnit `Assumptions` and automatically skip on Windows.
-- **Full suite breakdown:** See [INTEGRATION_TEST_REPORT.md](INTEGRATION_TEST_REPORT.md).
+- **Total Tests Discovered:** `158`
+- **Executed & Passing:** `150`, **Failures:** `0`, **Errors:** `0`, **Skipped:** `8`
+  - Skipped tests require Linux x86-64 `nasm` + `ld` via `NativeToolchainDetector` / JUnit `Assumptions`:
+    - `CodeGeneratorTest` (`4`): `executesSampleProgramAndMatchesJava`, `executesArithmeticOverflowAndDivisionEdgeCases`, `executesDivisionByZeroWithErrorExit`, `executesBitwiseShiftsAndNestedExpression`
+    - `BackendHardeningAndSemanticsTest` (`2`): `generatesLongDivisionOverflowGuardAndSixBitShiftMasking` (skipped before native execution), `executesAllIntegralBoundaryValuesInNativeBinaryWhenToolchainPresent`
+    - `DifferentialTestingHarnessTest` (`1`): `verifiesNativeExecutableOutputMatchesJvmLineForLineWhenToolchainPresent`
+    - `RandomizedArithmeticTest` (`1`): `executesSeededRandomProgramsNativelyWhenLinuxToolchainAvailable`
+- **Measured JaCoCo Coverage (`79` classes):** `85.9%` instructions (`13,261 / 15,430`), `75.9%` branches (`1,383 / 1,822`)
+- **Detailed Reports:** See [COMPILER_TEST_REPORT.md](COMPILER_TEST_REPORT.md), [BUG_FIX_REPORT.md](BUG_FIX_REPORT.md), and [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
 
 ### Milestone 09A — Shared Foundation Baseline (Historical)
 
@@ -89,7 +95,7 @@
 ### Architectural Resolutions & Remaining Decisions
 1. **Target x86 Architecture & Assembly Syntax:** Riya's merged backend implements Linux x86-64 NASM syntax (`TARGET_NAME = "x86_64-nasm-proposed"`), awaiting formal supervisor sign-off.
 2. **Initial Integral-Language Subset Grammar:** Standalone declaration, assignment, and expression statements across `byte`, `short`, `char`, `int`, `long` are integrated; class/`main` wrappers and control flow remain future work.
-3. **Program Entry & Output Convention:** Generated NASM emits `_start` using Linux `sys_exit` (`mov rax, 60`, `syscall`) returning the final evaluated value as the process exit status.
+3. **Program Entry & Output Convention:** Generated NASM emits `_start`, prints `<var>=<value>\n` for root-scope variables via Linux `sys_write` (`__print_i64`), traps division/remainder by zero via `__div_zero` (stderr + exit code `1`), and exits with `sys_exit` (`mov rax, 60; xor rdi, rdi; syscall`).
 4. **Integer Bit-Width & Overflow Semantics:** Expressions follow Java 32-bit `int` / 64-bit `long` numeric promotion and range checks in `SemanticAnalyzer`, lowered onto x86-64 stack slots and `rax`/`rbx` registers by `X86AssemblyGenerator`.
 5. **Typed AST Representation:** `TypedAst` maps original `AstNode` identities to resolved `TypeDescriptor` values and compile-time constants via `AstSemanticAdapter` implementing `SemanticNode`.
 
