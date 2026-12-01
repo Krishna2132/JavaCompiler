@@ -191,6 +191,10 @@ public final class CompilerCli {
             return EXIT_SUCCESS;
         }
         Path outputPath = Path.of(options.outputFile);
+        if (Files.isDirectory(outputPath)) {
+            err.println("I/O error: Output path '" + outputPath + "' is a directory.");
+            return EXIT_IO_ERROR;
+        }
         Path tempFile = null;
         try {
             Path parent = outputPath.toAbsolutePath().getParent();
