@@ -22,7 +22,14 @@ Java Source Code -> Lexer -> Token Stream -> Parser -> AST -> Semantic Analyzer 
 - [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) — Setup, build/test commands, module onboarding guide, and Git/PR workflow.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Compiler pipeline diagram, finalized contracts, dependency graph, and type extensibility roadmap.
 - [docs/TEAM_CONTRACT.md](docs/TEAM_CONTRACT.md) — Team responsibilities (Krishna, Jatin, Janesh, Riya, Ayush, Ankit), actual shared APIs, and integration rules.
-- [docs/PROGRESS.md](docs/PROGRESS.md) — Foundation readiness checklist, completed/pending milestones, verified test results, and unresolved decisions.
+- [docs/TEAM_INTEGRATION_AUDIT.md](docs/TEAM_INTEGRATION_AUDIT.md) — Detailed audit of merged team deliverables on `main` and integration gap resolution.
+- [docs/COMPILER_PIPELINE.md](docs/COMPILER_PIPELINE.md) — End-to-end compilation stages, data flow, Mermaid diagrams, and diagnostic propagation.
+- [docs/TYPE_SYSTEM.md](docs/TYPE_SYSTEM.md) — `TypeRegistry`, `AbstractTypeParser`, `IntegralTypeParser`, and supported integral types (`byte`, `short`, `char`, `int`, `long`).
+- [docs/BACKEND_TARGET.md](docs/BACKEND_TARGET.md) — Linux x86-64 NASM backend target details and Windows host toolchain status.
+- [docs/BUILD_AND_RUN.md](docs/BUILD_AND_RUN.md) — Maven build verification, `CompilerCli` usage, JSON stage exports, and exit codes.
+- [docs/INTEGRATION_TEST_REPORT.md](docs/INTEGRATION_TEST_REPORT.md) — Automated JUnit 5 test suite (`131` total: `127` executed & passing, `4` Linux NASM toolchain-skipped) and live CLI demo report.
+- [docs/PROGRESS.md](docs/PROGRESS.md) — Foundation readiness checklist, completed/pending milestones, verified test results, and open TODOs.
+- [docs/WORK_LOG.md](docs/WORK_LOG.md) — Chronological engineering integration work log.
 
 ## Package Structure & Ownership
 
@@ -31,8 +38,8 @@ Java Source Code -> Lexer -> Token Stream -> Parser -> AST -> Semantic Analyzer 
 | `rkcc.compiler.core` | Core stage contracts, `AbstractTypeParser`, and type registry | Krishna |
 | `rkcc.compiler.lexer` | Lexical analysis and token stream generation | Krishna |
 | `rkcc.compiler.diagnostics` | Shared diagnostics, severities, and source spans | Krishna |
-| `rkcc.compiler.integration` | End-to-end compiler pipeline orchestration | Krishna |
-| `rkcc.compiler.parser` | Syntactic analysis and AST construction; type-parser coordination is future work | Jatin |
+| `rkcc.compiler.integration` | End-to-end compiler pipeline (`CompilerPipeline`), AST-semantic adapter, JSON stage exporter, and CLI | Krishna |
+| `rkcc.compiler.parser` | Syntactic analysis, `IntegralTypeParser` (`TypeRegistry` dispatch), and AST construction | Jatin & Krishna |
 | `rkcc.compiler.ast` | AST node contracts and structural representations | Jatin |
 | `rkcc.compiler.semantic` | Symbol tables, semantic validation, and typed AST | Janesh |
 | `rkcc.compiler.types` | Extensible type system (initial integral subset first) | Janesh *(with Krishna on shared descriptors)* |
@@ -50,8 +57,8 @@ From the repository root (`JavaCompiler`):
 
 ```bash
 mvn clean compile
-mvn clean test
-mvn clean package
+mvn clean verify
+java -cp target/classes rkcc.compiler.integration.CompilerCli examples/01_basic_arithmetic.java -o examples/output/01_basic_arithmetic.asm --verbose
 ```
 
 ## Current Project Status
@@ -64,9 +71,8 @@ mvn clean package
 - **Milestone 06 — Java Lexer Implementation:** Completed (`4448d80`).
 - **Milestone 07 — Compiler Diagnostics & Error Handling:** Completed (`d6e6ea9`).
 - **Milestone 08 — Type Registry & Type Parser Management:** Completed (`7680364`).
-- **Milestone 09A — Shared Compiler Contracts & Foundation Integration Testing:** Completed.
-  - Finalized shared contracts (`AstNode.location()`, `AssemblyGenerationContext` attribute validation, updated package Javadocs) without creating speculative production stubs.
-  - Added reusable test fixtures ([FoundationTestFixtures.java](src/test/java/rkcc/compiler/integration/FoundationTestFixtures.java)), 6 foundation integration workflow tests ([CompilerFoundationIntegrationTest.java](src/test/java/rkcc/compiler/integration/CompilerFoundationIntegrationTest.java)), and [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md).
-  - Verified with `mvn clean test` and `mvn clean verify`: 62 tests passing (`56` unit tests + `6` foundation integration tests, `0` failures).
-- **Parser/AST (Jatin):** Initial `int` subset implemented on `jatin/parser-ast`; Maven verification and team integration remain pending.
-- **Pending (Milestone 09B & Future):** `SemanticAnalyzer` & integer type system (Janesh), `String` type module (Ayush), `boolean` type module (Ankit), x86 assembly backend (Riya), `CompilerPipeline`, CLI, and end-to-end compilation tests.
+- **Milestone 09A — Shared Compiler Contracts & Foundation Integration Testing:** Completed (`62` passing tests).
+- **Milestone 09B — Team Module Integration & End-to-End Compiler (`krishna/compiler-integration`):** Completed.
+  - Integrated Jatin's `Parser`/AST (with `IntegralTypeParser` via `TypeRegistry` and `CharacterLiteralNode`), Janesh's `SemanticAnalyzer` & integer type system (`byte`, `short`, `char`, `int`, `long` via `AstSemanticAdapter`), and Riya's `X86AssemblyGenerator` (`x86_64-nasm-proposed`) into `CompilerPipeline`, `CompilerStageJsonExporter`, and `CompilerCli`.
+  - Verified with `mvn clean verify`: `131` tests (`127` executed & passing, `0` failures, `0` errors, `4` skipped `CodeGeneratorTest` native Linux `nasm`/`ld` execution checks on Windows).
+- **Pending Future Work:** `String` type module (Ayush), `boolean` type module (Ankit), `float`/`double`, control flow, classes/methods, and native Linux/WSL `nasm` execution verification.
