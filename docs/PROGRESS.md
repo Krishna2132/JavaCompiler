@@ -68,9 +68,9 @@
 
 - **Command:** `mvn clean verify`
 - **Outcome:** `BUILD SUCCESS`
-- **Total Tests Discovered:** `158`
-- **Executed & Passing:** `150`, **Failures:** `0`, **Errors:** `0`, **Skipped:** `8`
-  - Skipped tests require Linux x86-64 `nasm` + `ld` via `NativeToolchainDetector` / JUnit `Assumptions`:
+- **Total Tests Discovered:** `161`
+- **Executed & Passing:** `153`, **Failures:** `0`, **Errors:** `0`, **Skipped:** `8`
+  - Skipped tests require Linux x86-64 `nasm` + `ld` via `NativeTestPreconditions.requireOrAssume` (honest JUnit `Assumptions` skip on Windows; strict assertion failure in Linux CI with `-Drkcc.native.required=true`):
     - `CodeGeneratorTest` (`4`): `executesSampleProgramAndMatchesJava`, `executesArithmeticOverflowAndDivisionEdgeCases`, `executesDivisionByZeroWithErrorExit`, `executesBitwiseShiftsAndNestedExpression`
     - `BackendHardeningAndSemanticsTest` (`2`): `generatesLongDivisionOverflowGuardAndSixBitShiftMasking` (skipped before native execution), `executesAllIntegralBoundaryValuesInNativeBinaryWhenToolchainPresent`
     - `DifferentialTestingHarnessTest` (`1`): `verifiesNativeExecutableOutputMatchesJvmLineForLineWhenToolchainPresent`

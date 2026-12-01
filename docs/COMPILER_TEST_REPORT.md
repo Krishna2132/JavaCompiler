@@ -8,11 +8,11 @@
 
 ## 1. Automated Test Summary
 
-- **Total Tests Discovered:** `158`
-- **Executed & Passing:** `150`
+- **Total Tests Discovered:** `161`
+- **Executed & Passing:** `153` (includes `3` new strict-precondition tests in `NativeTestPreconditionsTest`)
 - **Failures:** `0`
 - **Errors:** `0`
-- **Skipped (`Assumptions`):** `8` (Linux x86-64 NASM + `ld` native execution tests skipped honestly on Windows 11 where `nasm` and `wsl` are absent):
+- **Skipped (`NativeTestPreconditions`):** `8` (Linux x86-64 NASM + `ld` native execution tests skipped honestly on Windows 11 where `nasm` and `wsl` are absent, and configured to fail loudly in Linux CI if tools are missing via `-Drkcc.native.required=true`):
   - `CodeGeneratorTest` (`4`): `executesSampleProgramAndMatchesJava`, `executesArithmeticOverflowAndDivisionEdgeCases`, `executesDivisionByZeroWithErrorExit`, `executesBitwiseShiftsAndNestedExpression`
   - `BackendHardeningAndSemanticsTest` (`2`): `generatesLongDivisionOverflowGuardAndSixBitShiftMasking` (skipped after NASM generation check before native run), `executesAllIntegralBoundaryValuesInNativeBinaryWhenToolchainPresent`
   - `DifferentialTestingHarnessTest` (`1`): `verifiesNativeExecutableOutputMatchesJvmLineForLineWhenToolchainPresent`
